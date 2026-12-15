@@ -5273,6 +5273,7 @@ struct WarmDesktopEntry {
   watcher_running: bool,
   probe_notify: Arc<tokio::sync::Notify>,
   last_used_ms: u64,
+  created_ms: u64,
   alive_flag: Arc<AtomicBool>,
 }
 
@@ -25540,6 +25541,7 @@ impl SessionManager {
         WarmDesktopEntry {
           account_key: key.clone(),
           view_instance_id,
+          created_ms: now_ms(),
           webview_label: webview_label.clone(),
           popup_label: None,
           paint_ready: false,
@@ -25974,6 +25976,7 @@ impl SessionManager {
         WarmDesktopEntry {
           account_key: key.clone(),
           view_instance_id,
+          created_ms: now_ms(),
           webview_label: webview_label.clone(),
           popup_label: None,
           paint_ready: false,
@@ -34269,7 +34272,7 @@ impl SessionManager {
 
     eprintln!("[smoke] found {} authenticated targets", targets.len());
     for (pid, uuid, alias, tz, proxy, entry_url) in targets {
-      let Ok(_url) = Url::parse(&entry_url) else { continue };
+      let Ok(url) = Url::parse(&entry_url) else { continue };
       let cookie_header = {
         #[cfg(target_os = "macos")]
         {
@@ -39162,6 +39165,7 @@ mod tests {
       WarmDesktopEntry {
         account_key: k1.clone(),
         view_instance_id: vid,
+        created_ms: now_ms(),
         webview_label: "wv-err-test".to_string(),
         popup_label: None,
         paint_ready: true,
@@ -39302,6 +39306,7 @@ mod tests {
       WarmDesktopEntry {
         account_key: key.clone(),
         view_instance_id: vid,
+        created_ms: now_ms(),
         webview_label: "wv-soft-test".to_string(),
         popup_label: None,
         paint_ready: true,
@@ -39511,6 +39516,7 @@ mod tests {
       WarmDesktopEntry {
         account_key: key.clone(),
         view_instance_id: vid,
+        created_ms: now_ms(),
         webview_label: "wv-pingpong".to_string(),
         popup_label: None,
         paint_ready: true,
