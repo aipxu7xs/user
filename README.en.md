@@ -1,4 +1,4 @@
-# Multi-Agent Account Manager (Diehao)
+# Multi-Agent Account Manager (Diehao) — Reworked Build
 
 [简体中文](README.md) | **English**
 
@@ -13,7 +13,23 @@
 
 > Bug reports, feature requests, and multi-account workflows | QQ Group: **`1134249277`** | WeChat QR above | [Telegram Group](https://t.me/+MvesIGdQFGxiODk9)
 
-A cross-platform (macOS / Windows / Android / iOS) multi-account isolation, quick-switching, and multi-agent collaboration workbench built with Tauri 2. Installed app name: **叠号** (English UI supported).
+A cross-platform (macOS / Windows / Android / iOS) multi-account isolation, quick-switching, and multi-agent collaboration workbench built with Tauri 2. **This build is reworked from the open-source project "叠号 / Multi-Agent Account Manager"**, keeping all original features and adding the optimizations below. Installed app name: **user** (English UI supported).
+
+## What's changed in this build
+
+- **UI redesign**: Claude-style warm theme (warm cream background, terracotta accent, serif headings) with a design-token layer; the three-column desktop layout is preserved.
+- **Single instance**: launching again focuses the existing window instead of spawning another instance fighting over accounts.
+- **Custom-site login state fix**: cookie host matching now accepts parent domains (`.google.com`, `.x.com`, etc.) and the `*` wildcard, fixing "logged in on the page but shown as logged out".
+- **Chat list sorted by recent activity**: new messages, recently sent chats and just-opened conversations move to the front; pinned items stay pinned; activity timestamps persist locally across restarts.
+- **No more message-list flicker**: removed full-list entrance animations that replayed on every re-render; only hover/press transitions and first-open modal animations remain.
+- **Isolated webview toolbar**: back / forward buttons and an address bar above the embedded page; type a URL and press Enter to open it (http/https only), and the address bar follows navigation automatically.
+- **Cleaner add-account flow**: the quick-menu platform picker is now a compact icon grid; proxy / timezone / cookie import are folded into "Advanced options" in the add-account dialog.
+- **Custom sites decoupled from accounts**: deleting a custom site no longer deletes its accounts; deletion is refused while accounts still exist, prompting you to remove them one by one.
+- **Compact platform filter bar**: only platforms that actually have accounts are shown.
+- **Lower resource usage**: removed the per-minute full cookie scan of all custom sites (which repeatedly spawned hidden WebViews on Windows) in favor of following the active account's watcher; memory sampling is enabled only on macOS.
+- **More native feel**: WebView default context menu and browser shortcuts (reload / print / save / view source) are disabled.
+
+> The complete feature documentation of the original project follows below, unchanged.
 
 ## Supported Services & Key Features
 

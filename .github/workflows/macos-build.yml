@@ -1,0 +1,88 @@
+name: Build macOS (Intel / Apple Silicon)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Intel (x64)
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: intel
+            artifact: macos-intel-dmg
+          - name: macOS Apple Silicon (arm64)
+            runner: macos-15
+            target: aarch64-apple-darwin
+            arch: arm64
+            artifact: macos-arm64-dmg
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - run: npm ci
+      - name: Fetch sing-box sidecar binary
+        run: node scripts/fetch-sing-box.mjs --targets ${{ matrix.target }}
+      - run: npm run tauri -- build --target ${{ matrix.target }} --bundles app --config src-tauri/tauri.desktop.conf.json --ci
+      - name: Pack DMG and app archive
+        run: |
+          set -e
+          macos_dir="src-tauri/target/${{ matrix.target }}/release/bundle/macos"
+          dmg_dir="src-tauri/target/${{ matrix.target }}/release/bundle/dmg"
+          app_path=$(find "$macos_dir" -maxdepth 1 -name '*.app' -type d | head -n 1)
+          if [ -z "$app_path" ]; then
+            echo "macOS .app bundle not found" >&2
+            exit 1
+          fi
+          app_name=$(basename "$app_path")
+          mkdir -p "$dmg_dir"
+          COPYFILE_DISABLE=1 tar -czf "$dmg_dir/account-manager-macos-${{ matrix.arch }}.app.tar.gz" -C "$macos_dir" "$app_name"
+
+          dmg_stage="$RUNNER_TEMP/dmg-stage"
+          rm -rf "$dmg_stage"
+          mkdir -p "$dmg_stage"
+          cp -R "$app_path" "$dmg_stage/$app_name"
+          ln -s /Applications "$dmg_stage/Applications"
+          touch "$dmg_stage/.metadata_never_index"
+
+          dmg_out="$dmg_dir/account-manager-macos-${{ matrix.arch }}.dmg"
+          ok=0
+          for attempt in 1 2 3 4 5; do
+            if hdiutil create -volname "user" -srcfolder "$dmg_stage" -ov -format UDZO "$dmg_out"; then
+              ok=1
+              break
+            fi
+            echo "hdiutil create failed on attempt $attempt, retrying..." >&2
+            sleep 5
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "Failed to create macOS DMG after 5 attempts" >&2
+            exit 1
+          fi
+          ls -lh "$dmg_dir"/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.app.tar.gz
+          if-no-files-found: error
