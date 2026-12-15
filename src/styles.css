@@ -8747,6 +8747,52 @@ body,
   background: transparent;
 }
 
+.wx-webview-navbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--wx-header-bg);
+  border-bottom: 1px solid var(--wx-border);
+}
+
+.wx-wv-nav-btn {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--wx-border);
+  border-radius: 6px;
+  background: var(--wx-card-bg);
+  color: var(--wx-text-sub);
+  cursor: pointer;
+}
+
+.wx-wv-nav-btn:hover {
+  color: var(--wx-accent);
+  border-color: var(--wx-accent);
+}
+
+.wx-wv-url-input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--wx-border);
+  border-radius: 6px;
+  background: var(--wx-input-bg);
+  color: var(--wx-text);
+  font-size: 12px;
+  outline: none;
+}
+
+.wx-wv-url-input:focus {
+  border-color: var(--wx-accent);
+}
+
 .wx-stage-header {
   height: 52px;
   flex: 0 0 52px;

@@ -1846,6 +1846,8 @@ const EXTERNAL_AGENT_PRESETS: Array<{
 ];
 
 const ICON_REFRESH = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>`;
+const ICON_BACK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
+const ICON_FORWARD = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
 const ICON_EDIT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
 const ICON_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
 const ICON_USER_PLUS = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>`;
@@ -2759,7 +2761,10 @@ function syncDesktopLeftPaneWidthToBackend(immediate = false): void {
     desktopBackendWidthRaf = null;
     if (!snapshot || isMobilePlatform(snapshot.platform)) return;
     const stageEl = document.querySelector<HTMLElement>(".wx-stage");
-    const headerEl = document.querySelector<HTMLElement>(".wx-stage-header");
+    // 原生 WebView 的上边缘要落在整个工具栏（stage header + 地址栏）下方
+    const headerEl =
+      document.querySelector<HTMLElement>(".wx-webview-navbar") ??
+      document.querySelector<HTMLElement>(".wx-stage-header");
     const rawWidth = stageEl
       ? stageEl.getBoundingClientRect().left
       : getDesktopLeftPaneWidth();
@@ -2788,6 +2793,29 @@ function syncDesktopLeftPaneWidthToBackend(immediate = false): void {
   }
   if (desktopBackendWidthRaf === null) {
     desktopBackendWidthRaf = requestAnimationFrame(push);
+  }
+}
+
+/** 同步隔离网页地址栏（只在网页 stage 存在、且用户没在编辑时更新）。 */
+async function refreshWebviewAddressBar(): Promise<void> {
+  const input = document.querySelector<HTMLInputElement>("#wx-wv-url-input");
+  if (!input) return;
+  const acc = snapshot?.activeAccount;
+  if (!acc) return;
+  if (document.activeElement === input) return;
+  if (webviewAddressDraft !== null) return;
+  try {
+    const url = await invoke<string>("account_webview_url", {
+      providerId: acc.providerId,
+      uuid: acc.uuid,
+    });
+    webviewAddressKey = `${acc.providerId}:${acc.uuid}`;
+    webviewAddressUrl = url;
+    if (document.activeElement !== input && url && input.value !== url) {
+      input.value = url;
+    }
+  } catch {
+    // 页面还没就绪，下次再试
   }
 }
 
@@ -2957,6 +2985,10 @@ let dshWebStopping = false;
 let dshWebError = "";
 let desktopSearchQuery = "";
 let desktopQuickMenuOpen = false;
+// 隔离网页地址栏：真实 URL / 所属账号 key / 用户正在编辑的草稿
+let webviewAddressUrl = "";
+let webviewAddressKey = "";
+let webviewAddressDraft: string | null = null;
 let desktopDrawerOpen = false;
 let groupTargetPopoverOpen = false;
 const desktopCollapsedGroups = new Set<string>(loadStringSetStorage(DESKTOP_COLLAPSED_GROUPS_KEY));
@@ -6045,6 +6077,9 @@ function renderDesktopStageArea(
         </div>
       `
       : `<span class="wx-stage-mode-pill webview">${tHtml("网页隔离")}</span>`;
+    const wvNavKey = `${activeAcc.providerId}:${activeAcc.uuid}`;
+    const wvNavValue =
+      webviewAddressKey === wvNavKey ? (webviewAddressDraft ?? webviewAddressUrl) : "";
     return `
       <main class="wx-stage wx-stage-webview">
         <header class="wx-stage-header" data-wx-drag="1">
@@ -6075,6 +6110,11 @@ function renderDesktopStageArea(
             ${winControls}
           </div>
         </header>
+        <div class="wx-webview-navbar">
+          <button id="wx-wv-back-btn" class="wx-wv-nav-btn" title="${tHtml("返回上一页")}" aria-label="${tHtml("返回上一页")}" type="button">${ICON_BACK}</button>
+          <button id="wx-wv-forward-btn" class="wx-wv-nav-btn" title="${tHtml("前进")}" aria-label="${tHtml("前进")}" type="button">${ICON_FORWARD}</button>
+          <input id="wx-wv-url-input" class="wx-wv-url-input" type="text" value="${escapeHtml(wvNavValue)}" placeholder="${tHtml("输入网址，回车打开（例如 chatgpt.com）")}" autocomplete="off" spellcheck="false" aria-label="${tHtml("网址")}" />
+        </div>
         <div class="wx-stage-split">
           <div class="wx-webview-mount-hole"></div>
           ${renderSplitMenu(state)}
@@ -14262,6 +14302,7 @@ function render(): void {
     "mobile-messages-search",
     "mobile-contact-search",
     "desktop-search-input",
+    "wx-wv-url-input",
     "custom-site-preset-search",
     "custom-site-name",
     "custom-site-short",
@@ -14362,6 +14403,7 @@ function render(): void {
   }
 
   bindEvents(snapshot, provider);
+  void refreshWebviewAddressBar();
   hydrateCachedMediaElements();
   if (accountInputSelection) {
     const input = document.getElementById(accountInputSelection.id) as
@@ -19841,6 +19883,65 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
+  // ---------- 隔离网页地址栏（后退 / 前进 / 输入网址跳转） ----------
+  const wvNavAcc = state.activeAccount;
+  const wvNavInput = document.querySelector<HTMLInputElement>("#wx-wv-url-input");
+  if (wvNavInput && wvNavAcc) {
+    const navProviderId = wvNavAcc.providerId;
+    const navUuid = wvNavAcc.uuid;
+    const navKey = `${navProviderId}:${navUuid}`;
+    const runNav = async (action: string, url?: string) => {
+      try {
+        await invoke<string>("navigate_account_webview", {
+          providerId: navProviderId,
+          uuid: navUuid,
+          action,
+          url: action === "navigate" ? (url ?? "").trim() : null,
+        });
+        webviewAddressDraft = null;
+        if (document.activeElement === wvNavInput) wvNavInput.blur();
+        window.setTimeout(() => void refreshWebviewAddressBar(), 300);
+        window.setTimeout(() => void refreshWebviewAddressBar(), 1200);
+      } catch (err) {
+        if (snapshot) {
+          snapshot = { ...snapshot, notice: String(err) };
+          rerenderPreservingScroll();
+        }
+      }
+    };
+    document.querySelector("#wx-wv-back-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      void runNav("back");
+    });
+    document.querySelector("#wx-wv-forward-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      void runNav("forward");
+    });
+    wvNavInput.addEventListener("input", () => {
+      webviewAddressKey = navKey;
+      webviewAddressDraft = wvNavInput.value;
+    });
+    wvNavInput.addEventListener("focus", () => {
+      wvNavInput.select();
+    });
+    wvNavInput.addEventListener("blur", () => {
+      webviewAddressDraft = null;
+      window.setTimeout(() => void refreshWebviewAddressBar(), 150);
+    });
+    wvNavInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        const value = wvNavInput.value.trim();
+        if (!value) return;
+        void runNav("navigate", value);
+      } else if (ev.key === "Escape") {
+        webviewAddressDraft = null;
+        wvNavInput.blur();
+        void refreshWebviewAddressBar();
+      }
+    });
+  }
+
   document.querySelectorAll<HTMLElement>("[data-relogin-uuid]").forEach((btn) => {
     btn.addEventListener("click", async (ev) => {
       ev.stopPropagation();
@@ -23589,6 +23690,10 @@ async function bootstrap(): Promise<void> {
   window.setInterval(() => {
     void maybeAutoCheckForUpdates();
   }, 30 * 60 * 1000);
+  // 隔离网页地址栏：轮询当前 URL（页面内跳转/后退后刷新地址栏显示）
+  window.setInterval(() => {
+    void refreshWebviewAddressBar();
+  }, 1200);
   window.addEventListener("focus", () => {
     if (clearUnreadForActiveSelection(snapshot)) {
       rerenderPreservingScroll();

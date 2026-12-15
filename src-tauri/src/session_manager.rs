@@ -19328,6 +19328,102 @@ impl SessionManager {
     }
   }
 
+  /// 隔离网页工具栏：后退 / 前进 / 输入网址跳转；返回操作后的当前网址。
+  pub async fn navigate_account_webview(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    raw_provider: &str,
+    raw_uuid: &str,
+    action: &str,
+    raw_url: Option<&str>,
+  ) -> Result<String, String> {
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let key = AccountKey { provider_id, uuid };
+    #[cfg(desktop)]
+    {
+      let label = {
+        let locked = self.inner.lock().await;
+        locked
+          .warm_pool
+          .get(&key)
+          .map(|entry| entry.webview_label.clone())
+          .ok_or_else(|| "当前账号页面尚未打开".to_string())?
+      };
+      let wv = app
+        .get_webview(&label)
+        .ok_or_else(|| "当前账号页面未就绪".to_string())?;
+      match action {
+        "back" => {
+          wv.eval("window.history.back()")
+            .map_err(|e| format!("返回上一页失败：{e}"))?;
+        }
+        "forward" => {
+          wv.eval("window.history.forward()")
+            .map_err(|e| format!("前进失败：{e}"))?;
+        }
+        "navigate" => {
+          let raw = raw_url.unwrap_or("").trim();
+          if raw.is_empty() {
+            return Err("请输入要打开的网址".to_string());
+          }
+          let normalized = if raw.contains("://") {
+            raw.to_string()
+          } else {
+            format!("https://{raw}")
+          };
+          let parsed: Url = normalized.parse().map_err(|_| "网址格式不正确".to_string())?;
+          if !matches!(parsed.scheme(), "http" | "https") {
+            return Err("仅支持 http / https 网址".to_string());
+          }
+          if parsed.host_str().is_none_or(|h| h.trim().is_empty()) {
+            return Err("网址缺少域名".to_string());
+          }
+          wv.navigate(parsed).map_err(|e| format!("打开网址失败：{e}"))?;
+        }
+        _ => return Err("不支持的导航操作".to_string()),
+      }
+      return Ok(wv.url().map(|u| u.to_string()).unwrap_or_default());
+    }
+    #[cfg(not(desktop))]
+    {
+      let _ = (app, action, raw_url, key);
+      Err("当前平台不支持网页导航".to_string())
+    }
+  }
+
+  /// 读取当前隔离网页的网址（地址栏同步用）。
+  pub async fn account_webview_url(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    raw_provider: &str,
+    raw_uuid: &str,
+  ) -> Result<String, String> {
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let key = AccountKey { provider_id, uuid };
+    #[cfg(desktop)]
+    {
+      let label = {
+        let locked = self.inner.lock().await;
+        locked
+          .warm_pool
+          .get(&key)
+          .map(|entry| entry.webview_label.clone())
+          .ok_or_else(|| "当前账号页面尚未打开".to_string())?
+      };
+      let wv = app
+        .get_webview(&label)
+        .ok_or_else(|| "当前账号页面未就绪".to_string())?;
+      Ok(wv.url().map(|u| u.to_string()).unwrap_or_default())
+    }
+    #[cfg(not(desktop))]
+    {
+      let _ = (app, key);
+      Err("当前平台不支持网页导航".to_string())
+    }
+  }
+
   pub async fn clear_account_data(
     self: &Arc<Self>,
     app: &AppHandle,

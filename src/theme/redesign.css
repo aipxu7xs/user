@@ -141,22 +141,14 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* ---------- 6. 交互动效（只动 transform/opacity） ---------- */
-@keyframes maam-row-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.desktop-shell.wx-desktop .wx-contact-items .wx-contact-row,
-.desktop-shell.wx-desktop .wx-chat-list .wx-chat-row {
-  animation: maam-row-in 0.26s var(--ease-out, cubic-bezier(0.2, 0.7, 0.3, 1)) both;
-}
-.desktop-shell.wx-desktop .wx-contact-items .wx-contact-row:nth-child(2),
-.desktop-shell.wx-desktop .wx-chat-list .wx-chat-row:nth-child(2) { animation-delay: 0.025s; }
-.desktop-shell.wx-desktop .wx-contact-items .wx-contact-row:nth-child(3),
-.desktop-shell.wx-desktop .wx-chat-list .wx-chat-row:nth-child(3) { animation-delay: 0.05s; }
-.desktop-shell.wx-desktop .wx-contact-items .wx-contact-row:nth-child(4),
-.desktop-shell.wx-desktop .wx-chat-list .wx-chat-row:nth-child(4) { animation-delay: 0.075s; }
-
+/* ---------- 6. 交互动效（只动 transform/opacity） ----------
+   注意：主界面每次数据变化都会整体 innerHTML 重建，挂在「会被反复重建的
+   元素」上的 CSS animation 每帧都会重播 → 列表/消息一闪一闪。
+   因此这里只保留：
+   - 悬停/按下的 transition（由用户操作触发，不会自己闪）
+   - 弹窗首次打开时的入场（animate-in 只在打开的瞬间有，之后重绘不再带）
+   列表行进入、气泡浮现、抽屉滑入、toast 滑入、状态点呼吸、导航图标弹动
+   这些会反复重播的都去掉了。 */
 .desktop-shell.wx-desktop .wx-contact-row,
 .desktop-shell.wx-desktop .wx-chat-row {
   transition: background 0.16s ease, transform 0.16s ease;
@@ -169,62 +161,18 @@
 .desktop-shell.wx-desktop .wx-rail-btn {
   transition: background 0.16s ease, color 0.16s ease;
 }
-.desktop-shell.wx-desktop .wx-rail-btn.active > svg {
-  animation: maam-pop 0.28s ease-out;
-}
-@keyframes maam-pop {
-  0%   { transform: scale(0.8); }
-  60%  { transform: scale(1.12); }
-  100% { transform: scale(1); }
-}
 
 .desktop-shell.wx-desktop button {
   transition: background 0.14s ease, color 0.14s ease,
               transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
 }
 
-@keyframes maam-bubble-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.985); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
-}
-.desktop-shell.wx-desktop .group-bubble,
-.desktop-shell.wx-desktop .wx-bubble {
-  animation: maam-bubble-in 0.24s ease-out both;
-}
-
 @keyframes maam-modal-in {
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
-.desktop-shell.wx-desktop .inline-modal {
+.desktop-shell.wx-desktop .inline-modal.animate-in {
   animation: maam-modal-in 0.22s ease-out both;
-}
-@keyframes maam-drawer-in {
-  from { opacity: 0; transform: translateX(16px); }
-  to   { opacity: 1; transform: translateX(0); }
-}
-.desktop-shell.wx-desktop .wx-detail-drawer {
-  animation: maam-drawer-in 0.26s ease-out both;
-}
-
-@keyframes maam-toast-in {
-  from { opacity: 0; transform: translateY(-12px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.desktop-shell.wx-desktop .wx-top-toast {
-  animation: maam-toast-in 0.28s ease-out both;
-}
-
-@keyframes maam-breathe {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: 0.55; }
-}
-.desktop-shell.wx-desktop .wx-presence-dot.online {
-  animation: maam-breathe 2.6s ease-in-out infinite;
-}
-
-.desktop-shell.wx-desktop .wx-quota-bar > i {
-  transition: width 0.5s var(--ease-out, ease-out);
 }
 
 /* 滚动条 */

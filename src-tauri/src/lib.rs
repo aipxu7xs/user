@@ -1385,6 +1385,37 @@ async fn reload_account(
 }
 
 #[tauri::command]
+async fn navigate_account_webview(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  action: String,
+  url: Option<String>,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以操作账号网页".to_string());
+  }
+  mgr.navigate_account_webview(&app, &provider_id, &uuid, &action, url.as_deref())
+    .await
+}
+
+#[tauri::command]
+async fn account_webview_url(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以读取账号网页地址".to_string());
+  }
+  mgr.account_webview_url(&app, &provider_id, &uuid).await
+}
+
+#[tauri::command]
 async fn clear_account_data(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -3364,6 +3395,8 @@ pub fn run() {
       reorder_providers,
       reorder_group_chats,
       reload_account,
+      navigate_account_webview,
+      account_webview_url,
       clear_account_data,
       reveal_downloaded_file,
       pick_download_directory,
