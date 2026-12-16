@@ -1,224 +1,375 @@
 /* ============================================================
-   桌面主界面 · 视觉改版（v3 "Claude"）
-   —— 暖米白 + 赤陶橙 + 衬线标题 + 大留白，Claude 式克制排版。
-   只改视觉变量与外观动效，布局结构与交互保持原样（见下方说明）。
-   撤销：删除 main.ts 中 `import "./theme/redesign.css";` 一行。
+   桌面主界面 · 视觉改版（v4 "macOS Liquid Glass"）
+   —— 透光毛玻璃分层 + 1px 镜面高光描边 + 柔润景深投影 + 无衬线秩序排版。
+   只改视觉变量、材质与外观动效，三栏布局结构与交互事件保持 100% 兼容。
+   撤销：在 src/main.ts 中移除或替换 `import "./theme/redesign.css";`。
 
-   注意：曾尝试用 CSS Grid 把左导航挪到顶部，但会与「侧栏折叠 / 窗口
-   控制按钮 / 无边框拖拽」三处交互冲突（折叠无效、控制按钮错位、拖不动），
-   已回退。布局维持原版，只保留配色与动效。
+   动效原则：
+   1) 不对会整体 innerHTML 重建的列表行/消息气泡/抽屉挂 CSS entrance animation，
+      避免数据刷新时反复闪烁；
+   2) 动画禁用由显式 UI 开关控制（:root[data-animations="off"]），不绑定系统
+      prefers-reduced-motion。
    ============================================================ */
 
-/* ---------- 1. Claude 语义变量 ---------- */
+/* ---------- 1. Liquid Glass 语义变量 ---------- */
 :root {
   color-scheme: light;
-  --bg: #f5f4ef;            /* 暖米白画布 */
-  --surface: #fdfcf9;       /* 卡片/舞台：暖白 */
-  --border: #e8e4dc;        /* 暖灰描边 */
-  --fill: rgb(28 25 23 / 4%);
-  --fill-2: rgb(28 25 23 / 8%);
-  --text: #2b2825;          /* 暖深棕文字 */
-  --text-muted: #6b645c;
-  --text-faint: #736d66;
-  --accent: #c15f3c;        /* Claude 赤陶橙 */
+  --bg: #eaf0f8;
+  --surface: var(--glass-bg-stage);
+  --border: var(--glass-rim-outer);
+  --fill: rgba(15, 23, 42, 0.045);
+  --fill-2: rgba(15, 23, 42, 0.085);
+  --text: #0f172a;
+  --text-muted: #475569;
+  --text-faint: #64748b;
+  --accent: #007aff;
   --accent-text: #ffffff;
-  --accent-bg: rgb(193 95 60 / 10%);
-  --focus: rgb(193 95 60 / 35%);
-  --ok: #4f7a4d;
-  --warn: #a9761f;
-  --bad: #c0453b;
+  --accent-bg: rgba(0, 122, 255, 0.13);
+  --focus: rgba(0, 122, 255, 0.36);
+  --ok: #16a34a;
+  --warn: #d97706;
+  --bad: #dc2626;
 
-  --r-xs: 4px;
-  --r-sm: 7px;
-  --r-base: 10px;
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-base: 12px;
   --r-lg: 16px;
 
-  --font-serif: "Iowan Old Style", "Palatino Linotype", "Songti SC", Georgia, serif;
+  --font-serif: var(--font-sans-display);
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
     "Helvetica Neue", sans-serif;
 
-  --shadow-sm: 0 1px 3px rgb(43 40 37 / 6%);
+  --shadow-sm: var(--glass-shadow-sm);
+
+  /* 桥接 styles.css 中 8 个历史遗留未定义变量，防止边框/背景失效 */
+  --border-subtle: var(--glass-rim-outer);
+  --bg-panel: var(--glass-bg-list);
+  --bg-surface: var(--glass-bg-stage);
+  --text-primary: var(--text);
+  --text-secondary: var(--text-muted);
+  --accent-soft: var(--accent-bg);
+  --hover-bg: var(--fill);
+  --surface-alt: var(--glass-bg-card);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #1c1a18;            /* 暖黑画布 */
-  --surface: #262320;       /* 暖深灰卡片 */
-  --border: #37322d;
-  --fill: rgb(255 255 255 / 5%);
-  --fill-2: rgb(255 255 255 / 9%);
-  --text: #ece7df;
-  --text-muted: #a9a096;
-  --text-faint: #948b81;
-  --accent: #d97a55;
-  --accent-text: #1c1a18;
-  --accent-bg: rgb(217 122 85 / 16%);
-  --focus: rgb(217 122 85 / 40%);
-  --ok: #6ba468;
-  --warn: #d1a04d;
-  --bad: #dc6b60;
+  --bg: #0b0f17;
+  --surface: var(--glass-bg-stage);
+  --border: var(--glass-rim-outer);
+  --fill: rgba(255, 255, 255, 0.065);
+  --fill-2: rgba(255, 255, 255, 0.11);
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-faint: #64748b;
+  --accent: #3898ff;
+  --accent-text: #ffffff;
+  --accent-bg: rgba(56, 152, 255, 0.18);
+  --focus: rgba(56, 152, 255, 0.42);
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
 
-  --shadow-sm: 0 1px 3px rgb(0 0 0 / 30%);
+  --shadow-sm: var(--glass-shadow-sm);
 }
 
+/* ---------- 2. 桌面壳层与透光背景画布 ---------- */
 .desktop-shell.wx-desktop {
   font-family: var(--font-ui);
+  background:
+    radial-gradient(960px 620px at 8% -8%, rgba(56, 189, 248, 0.22), transparent 60%),
+    radial-gradient(840px 560px at 94% 6%, rgba(129, 140, 248, 0.20), transparent 58%),
+    radial-gradient(760px 540px at 55% 106%, rgba(45, 212, 191, 0.16), transparent 60%),
+    linear-gradient(145deg, #e8eff8 0%, #f3f6fb 52%, #e9eef7 100%);
 }
 
-/* ---------- 2. 左侧导航：激活项左侧竖条（竖排布局下的正确位置） ---------- */
+:root[data-theme="dark"] .desktop-shell.wx-desktop {
+  background:
+    radial-gradient(920px 600px at 10% -10%, rgba(37, 99, 235, 0.22), transparent 62%),
+    radial-gradient(820px 540px at 92% 4%, rgba(139, 92, 246, 0.18), transparent 58%),
+    radial-gradient(720px 520px at 52% 108%, rgba(20, 184, 166, 0.14), transparent 62%),
+    linear-gradient(145deg, #090d14 0%, #0f1522 52%, #0b1019 100%);
+}
+
+/* ---------- 3. 左侧导航栏（透光玻璃柱 + 胶囊激活态） ---------- */
 .desktop-shell.wx-desktop .wx-rail {
-  background: var(--surface);
-  border-right: 1px solid var(--border);
+  background: var(--glass-bg-rail);
+  backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-sat));
+  border-right: 1px solid var(--glass-rim-outer);
+  box-shadow: inset -1px 0 0 var(--glass-rim-inner);
+}
+
+.desktop-shell.wx-desktop .wx-rail-btn,
+.desktop-shell.wx-desktop .wx-rail-util-btn {
+  border-radius: var(--r-base);
+  transition: background var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
+}
+
+.desktop-shell.wx-desktop .wx-rail-btn:hover,
+.desktop-shell.wx-desktop .wx-rail-util-btn:hover {
+  background: var(--glass-bg-pill);
+  box-shadow: inset 0 1px 0 var(--glass-rim-inner);
 }
 
 .desktop-shell.wx-desktop .wx-rail-btn.active,
 .desktop-shell.wx-desktop .wx-rail-util-btn.active {
   background: var(--accent-bg) !important;
   color: var(--accent) !important;
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim-inner),
+    inset 0 0 0 1px rgba(0, 122, 255, 0.22),
+    0 2px 10px rgba(0, 122, 255, 0.12);
 }
 
-/* ---------- 3. 搜索框 ---------- */
+.desktop-shell.wx-desktop .wx-rail-btn.active::before {
+  display: none;
+}
+
+/* ---------- 4. 中列：搜索框、过滤胶囊与账号/会话行 ---------- */
+.desktop-shell.wx-desktop .wx-middle-col {
+  background: var(--glass-bg-list);
+  backdrop-filter: blur(var(--glass-blur-md)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-md)) saturate(var(--glass-sat));
+  border-right: 1px solid var(--glass-rim-outer);
+}
+
 .desktop-shell.wx-desktop .wx-search-box {
+  background: var(--glass-bg-card);
+  border: 1px solid var(--glass-rim-outer);
   border-radius: var(--r-base);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--glass-shadow-sm);
 }
 
-/* ---------- 4. 列表行：Claude 呼吸感 + 衬线主标题 ---------- */
-.desktop-shell.wx-desktop .wx-contact-row {
-  border-radius: var(--r-base);
-  margin: 3px 8px;
+.desktop-shell.wx-desktop .wx-search-box:focus-within {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--focus),
+    inset 0 1px 0 var(--glass-rim-inner);
 }
 
+.desktop-shell.wx-desktop .wx-chat-filter-pill {
+  background: var(--glass-bg-pill);
+  border: 1px solid var(--glass-rim-outer);
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 1px 0 var(--glass-rim-inner);
+  transition: background var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out);
+}
+
+.desktop-shell.wx-desktop .wx-chat-filter-pill.active,
+.desktop-shell.wx-desktop .wx-chat-filter-pill.is-active {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-text);
+  box-shadow:
+    0 2px 10px rgba(0, 122, 255, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.desktop-shell.wx-desktop .wx-contact-row,
 .desktop-shell.wx-desktop .wx-chat-row {
-  border-radius: 0;
-  margin: 0;
+  border-radius: var(--r-base);
+  margin: 2px 8px;
+  border: 1px solid transparent;
+  transition: background var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.desktop-shell.wx-desktop .wx-contact-row:hover,
+.desktop-shell.wx-desktop .wx-chat-row:hover {
+  background: var(--glass-bg-pill);
+  border-color: var(--glass-rim-outer);
+  box-shadow: inset 0 1px 0 var(--glass-rim-inner);
+}
+
+.desktop-shell.wx-desktop .wx-chat-row.active,
+.desktop-shell.wx-desktop .wx-contact-row.active {
+  background: var(--glass-bg-card);
+  border-color: var(--glass-rim-outer);
+  box-shadow: var(--glass-shadow-sm);
 }
 
 .desktop-shell.wx-desktop .wx-contact-name,
 .desktop-shell.wx-desktop .wx-chat-name {
-  font-family: var(--font-serif);
-  font-size: 14.5px;
-  font-weight: 600;
+  font-family: var(--font-sans-display);
+  font-size: var(--fs-row);
+  font-weight: var(--fw-semi);
+  letter-spacing: -0.01em;
 }
 
 .desktop-shell.wx-desktop .wx-contact-sub,
 .desktop-shell.wx-desktop .wx-chat-preview {
   color: var(--text-muted);
-  font-size: 11.5px;
-  line-height: 1.45;
+  font-size: var(--fs-sub);
+  line-height: var(--lh-plain);
 }
 
 .desktop-shell.wx-desktop .wx-group-title,
 .desktop-shell.wx-desktop .wx-group-head {
-  font-family: var(--font-serif);
+  font-family: var(--font-sans-display);
+  font-weight: var(--fw-semi);
   letter-spacing: 0.01em;
 }
 
 .desktop-shell.wx-desktop .wx-contact-avatar,
 .desktop-shell.wx-desktop .wx-chat-avatar {
-  border-radius: 32%;
+  border-radius: 30%;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
 }
 
 .desktop-shell.wx-desktop .wx-presence-dot {
-  border: 2px solid var(--surface);
-}
-
-.desktop-shell.wx-desktop .wx-stage,
-.desktop-shell.wx-desktop .wx-detail-drawer {
-  box-shadow: var(--shadow-sm);
+  border: 2px solid var(--glass-bg-card);
 }
 
 .desktop-shell.wx-desktop .wx-group-count {
   background: var(--fill);
   color: var(--text-muted);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 
-/* ---------- 5. 主按钮：赤陶橙 ---------- */
+/* 额度条 */
+.desktop-shell.wx-desktop .wx-chat-usage-bar,
+.desktop-shell.wx-desktop .wx-quota-bar {
+  background: var(--fill-2);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+/* ---------- 5. 主舞台、顶栏、WebView 地址栏与详情抽屉 ---------- */
+.desktop-shell.wx-desktop .wx-stage {
+  background: var(--glass-bg-stage);
+  backdrop-filter: blur(var(--glass-blur-md)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-md)) saturate(var(--glass-sat));
+}
+
+.desktop-shell.wx-desktop .wx-stage-header,
+.desktop-shell.wx-desktop .wx-webview-navbar {
+  background: var(--glass-bg-card);
+  backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-sat));
+  border-bottom: 1px solid var(--glass-rim-outer);
+  box-shadow: inset 0 1px 0 var(--glass-rim-inner);
+}
+
+.desktop-shell.wx-desktop .wx-stage-title {
+  font-family: var(--font-sans-display);
+  font-weight: var(--fw-semi);
+  letter-spacing: -0.015em;
+}
+
+.desktop-shell.wx-desktop .wx-stage-route-pill,
+.desktop-shell.wx-desktop .wx-stage-quota-pill,
+.desktop-shell.wx-desktop .wx-stage-mode-pill {
+  background: var(--glass-bg-pill);
+  border: 1px solid var(--glass-rim-outer);
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 1px 0 var(--glass-rim-inner);
+}
+
+.desktop-shell.wx-desktop .wx-detail-drawer {
+  background: var(--glass-bg-list);
+  backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-sat));
+  border-left: 1px solid var(--glass-rim-outer);
+  box-shadow: var(--glass-shadow-md);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-card {
+  background: var(--glass-bg-card);
+  border: 1px solid var(--glass-rim-outer);
+  border-radius: var(--r-base);
+  box-shadow: var(--glass-shadow-sm);
+}
+
+/* ---------- 6. 主按钮与交互控件 ---------- */
 .desktop-shell.wx-desktop .btn.primary,
 .desktop-shell.wx-desktop .wx-pill-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: linear-gradient(180deg, #1b88ff 0%, var(--accent) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   color: var(--accent-text);
   border-radius: var(--r-sm);
-  box-shadow: var(--shadow-sm);
-}
-
-/* ---------- 6. 交互动效（只动 transform/opacity） ----------
-   注意：主界面每次数据变化都会整体 innerHTML 重建，挂在「会被反复重建的
-   元素」上的 CSS animation 每帧都会重播 → 列表/消息一闪一闪。
-   因此这里只保留：
-   - 悬停/按下的 transition（由用户操作触发，不会自己闪）
-   - 弹窗首次打开时的入场（animate-in 只在打开的瞬间有，之后重绘不再带）
-   列表行进入、气泡浮现、抽屉滑入、toast 滑入、状态点呼吸、导航图标弹动
-   这些会反复重播的都去掉了。 */
-.desktop-shell.wx-desktop .wx-contact-row,
-.desktop-shell.wx-desktop .wx-chat-row {
-  transition: background 0.16s ease, transform 0.16s ease;
-}
-.desktop-shell.wx-desktop .wx-contact-row:hover,
-.desktop-shell.wx-desktop .wx-chat-row:hover {
-  transform: translateX(2px);
-}
-
-.desktop-shell.wx-desktop .wx-chat-row:hover {
-  transform: none;
-}
-
-.desktop-shell.wx-desktop .wx-rail-btn {
-  transition: background 0.16s ease, color 0.16s ease;
+  box-shadow:
+    0 2px 10px rgba(0, 122, 255, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 
 .desktop-shell.wx-desktop button {
-  transition: background 0.14s ease, color 0.14s ease,
-              transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+  transition: background var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out),
+              filter var(--dur-fast) var(--ease-out);
 }
 
+/* 弹窗仅在首次打开带 .animate-in 时播放入场动效 */
 @keyframes maam-modal-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+.desktop-shell.wx-desktop .inline-modal {
+  background: var(--glass-bg-modal);
+  backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-sat));
+  border: 1px solid var(--glass-rim-outer);
+  border-radius: var(--r-xl);
+  box-shadow: var(--glass-shadow-lg);
+}
+
 .desktop-shell.wx-desktop .inline-modal.animate-in {
-  animation: maam-modal-in 0.22s ease-out both;
+  animation: maam-modal-in 0.20s var(--ease-out) both;
 }
 
 /* 滚动条 */
 .desktop-shell.wx-desktop ::-webkit-scrollbar { width: 8px; height: 8px; }
 .desktop-shell.wx-desktop ::-webkit-scrollbar-thumb {
   background: var(--fill-2);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 .desktop-shell.wx-desktop ::-webkit-scrollbar-thumb:hover { background: var(--text-faint); }
 .desktop-shell.wx-desktop ::-webkit-scrollbar-track { background: transparent; }
 
-/* ---------- 7. 减少动效 ---------- */
-@media (prefers-reduced-motion: reduce) {
-  .desktop-shell.wx-desktop *,
-  .desktop-shell.wx-desktop *::before,
-  .desktop-shell.wx-desktop *::after {
-    animation: none !important;
-    transition: none !important;
-  }
+/* ---------- 7. 显式动效开关（由界面开关控制，不绑定系统 prefers-reduced-motion） ---------- */
+:root[data-animations="off"] .desktop-shell.wx-desktop *,
+:root[data-animations="off"] .desktop-shell.wx-desktop *::before,
+:root[data-animations="off"] .desktop-shell.wx-desktop *::after,
+:root[data-animations="off"] *,
+:root[data-animations="off"] *::before,
+:root[data-animations="off"] *::after {
+  animation: none !important;
+  transition: none !important;
 }
 
-/* ---------- 8. 快捷菜单：平台选择改紧凑网格 ----------
-   原先「新增 XX 账号」每行一条，平台一多菜单拉得很长；
-   改成小图标 + 简称的网格，一屏放下。 */
+/* ---------- 8. 快捷菜单：平台选择紧凑网格 ---------- */
 .desktop-shell.wx-desktop .wx-plus-menu {
   width: 248px;
+  background: var(--glass-bg-modal);
+  backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-sat));
+  border: 1px solid var(--glass-rim-outer);
+  border-radius: var(--r-lg);
+  box-shadow: var(--glass-shadow-lg);
 }
+
 .wx-plus-section-label {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   padding: 2px 10px 2px;
 }
+
 .wx-plus-provider-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 1px 4px 2px;
 }
+
 .wx-plus-provider-chip {
   display: flex;
   flex-direction: column;
@@ -227,41 +378,50 @@
   gap: 4px;
   min-height: 50px;
   padding: 6px 4px;
-  border: none;
-  border-radius: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--text);
   cursor: pointer;
-  transition: background 0.14s ease, transform 0.14s ease;
+  transition: background var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
 }
+
 .wx-plus-provider-chip:hover {
-  background: var(--fill);
+  background: var(--glass-bg-pill);
+  border-color: var(--glass-rim-outer);
 }
+
 .wx-plus-provider-chip:active {
   transform: scale(0.97);
 }
+
 .wx-plus-provider-logo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
+
 .wx-plus-provider-name {
   max-width: 100%;
-  font-size: 11px;
+  font-size: var(--fs-caption);
   line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* 新增账号弹窗：高级选项折叠，减少弹窗长度 */
+/* 新增账号弹窗：高级选项折叠 */
 .modal-details {
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--glass-rim-outer);
+  border-radius: var(--r-base);
   padding: 2px 10px 6px;
   margin: 2px 0;
-  background: var(--fill);
+  background: var(--glass-bg-pill);
+  box-shadow: inset 0 1px 0 var(--glass-rim-inner);
 }
+
 .modal-details > summary {
   cursor: pointer;
   padding: 8px 2px;
@@ -269,5 +429,6 @@
   color: var(--text-muted);
   user-select: none;
 }
+
 .modal-details > summary::marker { color: var(--text-faint); }
 .modal-details[open] > summary { margin-bottom: 4px; }

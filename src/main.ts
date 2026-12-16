@@ -2230,8 +2230,10 @@ function collectDashboardAlertItems(state: ManagerSnapshot): Array<{
 const syncingMsgIds = new Set<string>();
 
 const THEME_STORAGE_KEY = "maam_theme_mode";
+const ANIM_STORAGE_KEY = "maam_ui_animations";
 const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 let themeMode: ThemeMode = loadSavedThemeMode();
+let uiAnimationsEnabled: boolean = loadSavedAnimationsPreference();
 let nativeLanguageUpdate = Promise.resolve();
 
 function syncNativeLanguage(): Promise<void> {
@@ -2252,6 +2254,29 @@ function loadSavedThemeMode(): ThemeMode {
     // ignore storage errors
   }
   return "system";
+}
+
+function loadSavedAnimationsPreference(): boolean {
+  try {
+    return localStorage.getItem(ANIM_STORAGE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function applyAnimationsPreference(enabled: boolean): void {
+  uiAnimationsEnabled = enabled;
+  document.documentElement.dataset.animations = enabled ? "on" : "off";
+  try {
+    localStorage.setItem(ANIM_STORAGE_KEY, enabled ? "on" : "off");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function toggleAnimationsPreference(): void {
+  applyAnimationsPreference(!uiAnimationsEnabled);
+  rerenderPreservingScroll();
 }
 
 function effectiveTheme(): "light" | "dark" {
@@ -2294,6 +2319,7 @@ function cycleThemeMode(): void {
 }
 
 applyTheme();
+applyAnimationsPreference(uiAnimationsEnabled);
 systemDarkQuery.addEventListener("change", () => {
   if (themeMode === "system") {
     applyTheme();
@@ -24583,6 +24609,15 @@ function buildCommandPaletteItems(): CommandPaletteItem[] {
     subtitle: themeLabel(themeMode),
     searchText: `${t("切换主题")} theme ${themeLabel(themeMode)}`,
     run: () => cycleThemeMode(),
+  });
+
+  items.push({
+    id: "action:animations",
+    group: "action",
+    title: t("界面动效"),
+    subtitle: uiAnimationsEnabled ? t("已开启") : t("已关闭"),
+    searchText: `${t("界面动效")} animations motion ${uiAnimationsEnabled ? t("已开启") : t("已关闭")}`,
+    run: () => toggleAnimationsPreference(),
   });
 
   return items;

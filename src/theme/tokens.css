@@ -1,5 +1,5 @@
 /* ============================================================
-   user · 设计令牌层（Design Tokens）
+   user · 设计令牌层（Design Tokens · macOS Liquid Glass）
 
    规则只有三条，后续所有新样式都必须遵守：
    1) 新代码只引用本文件的变量，不再写字面量色值/字号/间距/圆角；
@@ -7,23 +7,16 @@
    3) 不许再新增第 4 个覆盖层 CSS 文件（ui-refactor.css 就是这么死的）。
 
    本层由 styles.css 第 1 行 @import 载入，因此先于 styles.css 与
-   antumi.css 求值。现阶段**只定义新名字**，不覆盖任何现有令牌，
-   所以引入它对现有观感零影响（可用截图哈希验证）。
+   antumi.css 求值。新增的 --glass-* 令牌专供 Liquid Glass 主题层使用，
+   不破坏任何现有令牌名称。
 
    完整说明见 design/ui-tokens.md。
    ============================================================ */
 
-/* 层序声明。此刻没有规则被包进任何层，因此对现有级联零影响；
-   等 styles.css / antumi.css 一起包裹时，这个顺序才真正开始约束优先级。
-   注意：CSS 中未分层的样式永远赢过分层样式，所以新旧交替必须同一次提交完成，
-   不能先上新层再慢慢搬旧规则。 */
 @layer tokens, legacy, theme, components, utilities;
 
 :root {
-  /* ---------- 字号阶梯 ----------
-     现状：styles.css 里 360 处字号全是字面量，横跨 9~20px。
-     这里只收敛成 7 档，锚定的是 antumi 已经在用的实际值，
-     不新增视觉层级，避免"重构顺便改设计"。 */
+  /* ---------- 字号阶梯 ---------- */
   --fs-meta: 10.5px;    /* 状态栏、时间戳、极次要元信息 */
   --fs-caption: 11px;   /* 徽标、胶囊标签、品牌 tag */
   --fs-sub: 11.5px;     /* 列表副行、额度说明 */
@@ -32,15 +25,14 @@
   --fs-title: 15px;     /* 面板标题、弹窗标题 */
   --fs-display: 18px;   /* 空态主标题 */
 
-  /* 字重：层级优先靠字重和留白表达，而不是继续缩小字号
-     （11px 在 Windows 125% 缩放下会糊，这是上一版视觉的主要掉分点） */
+  /* 字重 */
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-semi: 600;
 
-  --lh-tight: 1.3;   /* 单行标签、按钮 */
-  --lh-plain: 1.45;  /* 列表副行 */
-  --lh-body: 1.5;    /* 正文、消息气泡 */
+  --lh-tight: 1.3;      /* 单行标签、按钮 */
+  --lh-plain: 1.45;     /* 列表副行 */
+  --lh-body: 1.5;       /* 正文、消息气泡 */
 
   /* ---------- 间距阶梯（4 基准，含半档） ---------- */
   --sp-1: 2px;
@@ -53,9 +45,7 @@
   --sp-8: 20px;
   --sp-9: 24px;
 
-  /* ---------- 圆角：补齐 antumi 缺的两档 ----------
-     --r-xs/sm/base/lg 已在 antumi.css 定义，这里不重复声明，
-     免得出现第二份真值。 */
+  /* ---------- 圆角 ---------- */
   --r-xl: 16px;
   --r-pill: 999px;
 
@@ -64,12 +54,12 @@
   --sz-avatar-md: 36px;
   --sz-avatar-lg: 38px;
   --sz-icon-btn: 28px;
-  --sz-row-min: 52px;   /* 列表行最小高度：一行标题 + 一行副行 */
+  --sz-row-min: 52px;
 
-  /* ---------- 动效：只留三类，且必须接 background-rest 的失焦暂停 ---------- */
-  --dur-fast: 120ms;   /* hover / 按下 */
-  --dur-base: 180ms;   /* 抽屉滑入、面板切换 */
-  --dur-slow: 260ms;   /* 骨架屏、加载态 */
+  /* ---------- 动效 ---------- */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 260ms;
   --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 
@@ -78,11 +68,70 @@
   --z-modal: 40;
   --z-toast: 60;
 
-  /* ---------- 遗留空壳变量（已由 antumi.css 兜底，此处仅记账） ----------
-     styles.css 里存在 8 个"只被使用、从未定义"的变量，缺兜底时整条声明
-     直接失效（边框/背景消失）。当前由 antumi.css 的 UI REFACTOR v2 段
-     桥接到 Antumi 语义变量：
-       --border-subtle / --bg-panel / --bg-surface / --text-primary /
-       --text-secondary / --accent-soft / --hover-bg / --surface-alt
-     搬迁到这里属于"改现有覆盖层"，等那次提交一起动，不要在这轮做。 */
+  /* ---------- macOS Liquid Glass 材质令牌（新增，只增不改） ---------- */
+  --glass-blur-sm: 14px;
+  --glass-blur-md: 24px;
+  --glass-blur-lg: 36px;
+  --glass-sat: 185%;
+
+  --glass-bg-rail: rgba(255, 255, 255, 0.54);
+  --glass-bg-list: rgba(255, 255, 255, 0.62);
+  --glass-bg-stage: rgba(255, 255, 255, 0.72);
+  --glass-bg-card: rgba(255, 255, 255, 0.66);
+  --glass-bg-pill: rgba(255, 255, 255, 0.58);
+  --glass-bg-modal: rgba(255, 255, 255, 0.80);
+
+  --glass-rim-outer: rgba(15, 23, 42, 0.08);
+  --glass-rim-inner: rgba(255, 255, 255, 0.78);
+  --glass-specular: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(255, 255, 255, 0) 100%
+  );
+
+  --glass-shadow-sm:
+    0 2px 8px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --glass-shadow-md:
+    0 10px 30px rgba(15, 23, 42, 0.08),
+    0 1px 3px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  --glass-shadow-lg:
+    0 22px 54px rgba(15, 23, 42, 0.14),
+    0 2px 8px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82);
+
+  --font-sans-display: "SF Pro Display", -apple-system, BlinkMacSystemFont,
+    "PingFang SC", "Helvetica Neue", sans-serif;
+}
+
+:root[data-theme="dark"] {
+  --glass-bg-rail: rgba(24, 28, 38, 0.62);
+  --glass-bg-list: rgba(28, 33, 45, 0.64);
+  --glass-bg-stage: rgba(20, 24, 34, 0.72);
+  --glass-bg-card: rgba(36, 42, 56, 0.64);
+  --glass-bg-pill: rgba(255, 255, 255, 0.08);
+  --glass-bg-modal: rgba(26, 30, 41, 0.82);
+
+  --glass-rim-outer: rgba(255, 255, 255, 0.11);
+  --glass-rim-inner: rgba(255, 255, 255, 0.14);
+  --glass-specular: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.03) 45%,
+    rgba(255, 255, 255, 0) 100%
+  );
+
+  --glass-shadow-sm:
+    0 2px 10px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-shadow-md:
+    0 12px 34px rgba(0, 0, 0, 0.42),
+    0 1px 3px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --glass-shadow-lg:
+    0 24px 60px rgba(0, 0, 0, 0.58),
+    0 4px 12px rgba(0, 0, 0, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
