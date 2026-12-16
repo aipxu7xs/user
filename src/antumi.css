@@ -202,7 +202,7 @@
   font-weight: 500;
   line-height: 1.1;
   letter-spacing: 0.01em;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .desktop-shell.wx-desktop .wx-rail-util-btn {
@@ -212,9 +212,9 @@
 
 .desktop-shell.wx-desktop .wx-rail-btn > svg,
 .desktop-shell.wx-desktop .wx-rail-util-btn > svg {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  width: 19px;
+  height: 19px;
+  flex: 0 0 19px;
 }
 
 .desktop-shell.wx-desktop .wx-rail-btn:hover,
@@ -224,12 +224,34 @@
 }
 
 .desktop-shell.wx-desktop .wx-rail-btn.active {
-  background: var(--accent-bg) !important;
+  background: color-mix(in srgb, var(--accent) 12%, transparent) !important;
   color: var(--accent) !important;
+}
+
+.desktop-shell.wx-desktop .wx-rail-btn.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
 }
 
 .desktop-shell.wx-desktop .wx-rail-btn.active > svg {
   color: var(--accent);
+}
+
+.desktop-shell.wx-desktop .wx-rail-btn:active,
+.desktop-shell.wx-desktop .wx-rail-util-btn:active {
+  transform: scale(0.96);
+}
+
+.desktop-shell.wx-desktop .wx-rail-label,
+.desktop-shell.wx-desktop .wx-rail-util-btn > span {
+  font-size: 10.5px;
+  font-weight: 500;
 }
 
 .desktop-shell.wx-desktop .wx-rail-footer {
@@ -286,7 +308,7 @@
 
 /* ---------- 4. 中列（会话/账号列表） ---------- */
 .desktop-shell.wx-desktop .wx-middle-col {
-  background: var(--bg);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 52%, var(--bg) 100%);
   border-right: 1px solid var(--border);
 }
 
@@ -339,12 +361,12 @@
   color: var(--text-muted);
   font-size: 11.5px;
   font-weight: 500;
-  padding: 0 8px;
+  padding: 0 5px;
 }
 
 .desktop-shell.wx-desktop .wx-mode-opt.active {
   background: var(--surface);
-  color: var(--accent);
+  color: var(--text);
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(11 20 26 / 6%);
 }
@@ -352,11 +374,10 @@
 .desktop-shell.wx-desktop .wx-chat-filter-bar {
   gap: 6px;
   padding: 8px 10px;
-  background: var(--bg);
+  background: transparent;
   border-bottom: 1px solid var(--border);
   flex-wrap: nowrap !important;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
   scrollbar-width: none;
 }
 
@@ -376,6 +397,10 @@
   white-space: nowrap;
 }
 
+.desktop-shell.wx-desktop .wx-chat-filter-pill.is-fit-hidden {
+  display: none;
+}
+
 .desktop-shell.wx-desktop .wx-chat-filter-pill.active,
 .desktop-shell.wx-desktop .wx-chat-filter-pill.is-active {
   background: var(--accent-bg);
@@ -383,15 +408,46 @@
 }
 
 .desktop-shell.wx-desktop .wx-chat-list {
-  padding: 6px 6px 16px;
+  margin: 0 8px 16px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--surface), var(--bg));
 }
 
 .desktop-shell.wx-desktop .wx-chat-row {
-  gap: 10px;
-  padding: 8px 10px;
-  margin: 1px 0;
-  border-radius: var(--r-base);
-  transition: background 0.12s ease;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  min-height: 68px;
+  gap: 12px;
+  padding: 14px;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  transition: background 0.18s ease;
+}
+
+.desktop-shell.wx-desktop .wx-chat-row:last-child {
+  border-bottom: 0;
+}
+
+.desktop-shell.wx-desktop .wx-middle-col.is-narrow .wx-chat-row {
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 8px;
+}
+
+.desktop-shell.wx-desktop .wx-middle-col.is-narrow .wx-chat-avatar-wrap {
+  width: 38px;
+  height: 36px;
+}
+
+.desktop-shell.wx-desktop .wx-middle-col.is-narrow .wx-chat-avatar-wrap .wx-chat-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.desktop-shell.wx-desktop .wx-middle-col.is-narrow .wx-chat-usage-bar {
+  display: none;
 }
 
 .desktop-shell.wx-desktop .wx-chat-row:hover {
@@ -399,7 +455,8 @@
 }
 
 .desktop-shell.wx-desktop .wx-chat-row.active {
-  background: var(--fill-2);
+  background: var(--accent-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .desktop-shell.wx-desktop .wx-chat-row.pinned {
@@ -420,6 +477,40 @@
   overflow: hidden;
 }
 
+.desktop-shell.wx-desktop .wx-chat-avatar-wrap {
+  width: 56px;
+  flex-basis: 56px;
+  height: 46px;
+}
+
+.desktop-shell.wx-desktop .wx-chat-avatar-wrap .wx-chat-avatar {
+  width: 46px;
+  height: 46px;
+  flex-basis: 46px;
+  background: var(--wx-avatar-color, var(--accent));
+  color: var(--text);
+  border: 2px solid var(--surface);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.desktop-shell.wx-desktop .wx-provider-logo-badge {
+  width: 22px;
+  height: 22px;
+  right: -4px;
+  bottom: -4px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.desktop-shell.wx-desktop .wx-provider-logo {
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .desktop-shell.wx-desktop .wx-group-avatar-wrap {
   border-radius: 50%;
   overflow: hidden;
@@ -428,16 +519,28 @@
 .desktop-shell.wx-desktop .wx-chat-body {
   gap: 2px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .desktop-shell.wx-desktop .wx-chat-top {
+  display: flex;
+  flex-flow: row nowrap;
   gap: 6px;
   align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  writing-mode: horizontal-tb;
 }
 
 .desktop-shell.wx-desktop .wx-chat-name {
-  font-size: 13px;
-  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: horizontal-tb;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--text);
   letter-spacing: -0.005em;
 }
@@ -450,11 +553,100 @@
 }
 
 .desktop-shell.wx-desktop .wx-chat-preview {
+  min-width: 0;
   font-size: 12px;
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  writing-mode: horizontal-tb;
+}
+
+.desktop-shell.wx-desktop .wx-chat-sub {
+  display: flex;
+  flex-flow: row nowrap;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  writing-mode: horizontal-tb;
+}
+
+.desktop-shell.wx-desktop .wx-chat-usage {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  writing-mode: horizontal-tb;
+}
+
+.desktop-shell.wx-desktop .wx-chat-usage-value {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .wx-chat-usage-bar {
+  background: var(--fill);
+}
+
+.desktop-shell.wx-desktop .wx-chat-usage-bar > i {
+  background: var(--ok);
+}
+
+.desktop-shell.wx-desktop .wx-chat-usage.low .wx-chat-usage-value {
+  color: var(--warn);
+}
+
+.desktop-shell.wx-desktop .wx-chat-usage.low .wx-chat-usage-bar > i {
+  background: var(--warn);
+}
+
+.desktop-shell.wx-desktop .wx-chat-usage.critical .wx-chat-usage-value {
+  color: var(--bad);
+}
+
+.desktop-shell.wx-desktop .wx-chat-usage.critical .wx-chat-usage-bar > i {
+  background: var(--bad);
+}
+
+.desktop-shell.wx-desktop .wx-account-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  max-width: 100px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  writing-mode: horizontal-tb;
+}
+
+.desktop-shell.wx-desktop .wx-account-presence > i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.desktop-shell.wx-desktop .wx-account-presence.online > i {
+  background: var(--ok);
+}
+
+.desktop-shell.wx-desktop .wx-account-presence.low > i {
+  background: var(--warn);
+}
+
+.desktop-shell.wx-desktop .wx-account-presence.limited > i,
+.desktop-shell.wx-desktop .wx-account-presence.offline > i {
+  background: var(--bad);
+}
+
+.desktop-shell.wx-desktop .wx-account-presence.limited {
+  color: var(--bad);
 }
 
 .desktop-shell.wx-desktop .wx-brand-tag {
@@ -502,7 +694,8 @@
 
 .desktop-shell.wx-desktop .wx-stage-title {
   flex: 0 1 auto;
-  min-width: 24px;
+  min-width: 92px;
+  max-width: 220px;
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
@@ -540,8 +733,8 @@
 }
 
 .desktop-shell.wx-desktop .wx-stage-actions > button {
-  height: 26px;
-  min-width: 26px;
+  height: 32px;
+  min-width: 32px;
   padding: 0 8px;
   border: 0;
   border-radius: var(--r-sm);
@@ -583,7 +776,7 @@
 /* 群聊消息流 */
 .desktop-shell.wx-desktop .group-messages {
   background: var(--surface);
-  padding: 22px 24px;
+  padding: 22px max(24px, calc((100% - 980px) / 2));
   gap: 14px;
 }
 
@@ -616,8 +809,15 @@
 .desktop-shell.wx-desktop .cue-direct-composer {
   background: var(--surface);
   border-top: 1px solid var(--border);
-  padding: 10px 24px 14px;
+  padding: 10px max(24px, calc((100% - 980px) / 2)) 14px;
   gap: 8px;
+}
+
+.desktop-shell.wx-desktop .group-composer .group-input-row,
+.desktop-shell.wx-desktop .cue-direct-composer .group-input-row {
+  width: 100%;
+  max-width: 900px;
+  margin-inline: auto;
 }
 
 .desktop-shell.wx-desktop .group-chat-input,
@@ -688,14 +888,14 @@
 
 .desktop-shell.wx-desktop .wx-quota-bar > i,
 .desktop-shell.wx-desktop .wx-mini-quota > i {
-  background: var(--accent);
+  background: var(--ok);
   border-radius: var(--r-xs);
 }
 
 .desktop-shell.wx-desktop .wx-quota-bar.extra > i,
 .desktop-shell.wx-desktop .wx-mini-quota.extra > i,
 .desktop-shell.wx-desktop .wx-quota-popover-badge.extra > i {
-  background: var(--accent);
+  background: var(--ok);
 }
 
 .desktop-shell.wx-desktop .wx-quota-bar.low > i,
@@ -739,8 +939,8 @@
 /* ---------- 6. 清除残留的绿色语义色（微信绿全部落到 Antumi 调色板） ---------- */
 .desktop-shell.wx-desktop .wx-stage-mode-pill.webview,
 .desktop-shell.wx-desktop .wx-stage-mode-pill.proto {
-  background: var(--accent-bg);
-  color: var(--accent);
+  background: var(--fill-2);
+  color: var(--text);
 }
 
 .desktop-shell.wx-desktop .wx-brand-tag,
@@ -827,7 +1027,7 @@
   background: var(--bg);
   border-top: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   z-index: 30;
@@ -839,8 +1039,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 20px;
-  padding: 0 8px;
+  height: 24px;
+  padding: 0 9px;
   border-radius: var(--r-sm);
   color: var(--text-muted);
   white-space: nowrap;
@@ -870,8 +1070,8 @@
 .wx-statusbar .wx-sb-gap { flex: 1; }
 
 .wx-statusbar .wx-sb-btn {
-  width: 24px;
-  height: 22px;
+  width: 30px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -889,8 +1089,26 @@
 }
 
 .wx-statusbar .wx-sb-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
+}
+
+.desktop-shell.wx-desktop .wx-webview-navbar {
+  gap: 8px;
+  padding: 7px 16px;
+}
+
+.desktop-shell.wx-desktop .wx-wv-nav-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+}
+
+.desktop-shell.wx-desktop .wx-wv-url-input {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
 }
 
 /* ---------- 7. 窗口品牌角（右上，拖拽区 + 设置入口） ---------- */

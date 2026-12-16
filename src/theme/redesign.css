@@ -19,7 +19,7 @@
   --fill-2: rgb(28 25 23 / 8%);
   --text: #2b2825;          /* 暖深棕文字 */
   --text-muted: #6b645c;
-  --text-faint: #a09990;
+  --text-faint: #736d66;
   --accent: #c15f3c;        /* Claude 赤陶橙 */
   --accent-text: #ffffff;
   --accent-bg: rgb(193 95 60 / 10%);
@@ -49,7 +49,7 @@
   --fill-2: rgb(255 255 255 / 9%);
   --text: #ece7df;
   --text-muted: #a9a096;
-  --text-faint: #776f66;
+  --text-faint: #948b81;
   --accent: #d97a55;
   --accent-text: #1c1a18;
   --accent-bg: rgb(217 122 85 / 16%);
@@ -85,10 +85,14 @@
 }
 
 /* ---------- 4. 列表行：Claude 呼吸感 + 衬线主标题 ---------- */
-.desktop-shell.wx-desktop .wx-contact-row,
-.desktop-shell.wx-desktop .wx-chat-row {
+.desktop-shell.wx-desktop .wx-contact-row {
   border-radius: var(--r-base);
   margin: 3px 8px;
+}
+
+.desktop-shell.wx-desktop .wx-chat-row {
+  border-radius: 0;
+  margin: 0;
 }
 
 .desktop-shell.wx-desktop .wx-contact-name,
@@ -156,6 +160,10 @@
 .desktop-shell.wx-desktop .wx-contact-row:hover,
 .desktop-shell.wx-desktop .wx-chat-row:hover {
   transform: translateX(2px);
+}
+
+.desktop-shell.wx-desktop .wx-chat-row:hover {
+  transform: none;
 }
 
 .desktop-shell.wx-desktop .wx-rail-btn {

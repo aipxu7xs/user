@@ -18,6 +18,7 @@ function localizeAccountAlias(alias: string | null | undefined): string {
   const clean = (alias ?? "").trim();
   return clean === "已登录账号" ? t("已登录账号") : (alias ?? "");
 }
+
 import "./styles.css";
 import "./antumi.css";
 import "./theme/redesign.css";
@@ -560,7 +561,13 @@ const pdfPreviewLoadingPromises = new Map<string, Promise<{ pageCount: number; p
 let pdfWorkerConfigured = false;
 
 function isSafeExternalHttpUrl(raw: string): boolean {
-  return /^https?:\/\//i.test(raw.trim());
+  try {
+    const url = new URL(raw.trim());
+    return (url.protocol === "http:" || url.protocol === "https:")
+      && url.hostname.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 function base64ToUint8Array(dataBase64: string): Uint8Array {
@@ -1608,7 +1615,41 @@ const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   cue: { src: "/logos/cue.png", fullBleed: true },
   xiaodou: { src: "/logos/xiaodou.png", fullBleed: true },
   dot: { src: "/logos/dot.png", fullBleed: false },
+  google: { src: "/logos/google.svg", fullBleed: false },
+  grok: { src: "/logos/x.svg", fullBleed: false },
 };
+
+function providerLogoSpec(provider: ProviderInfo): ProviderLogoSpec | undefined {
+  const direct = PROVIDER_LOGOS[provider.id];
+  if (direct) return direct;
+
+  const name = `${provider.name} ${provider.shortName}`.toLowerCase();
+  const host = (() => {
+    try {
+      return new URL(provider.entryUrl).hostname.toLowerCase();
+    } catch {
+      return "";
+    }
+  })();
+
+  if (
+    /\bgoogle\b|谷歌/.test(name) ||
+    host === "google.com" ||
+    host.endsWith(".google.com")
+  ) {
+    return PROVIDER_LOGOS.google;
+  }
+  if (
+    /\b(?:x|twitter|grok)\b|推特/.test(name) ||
+    host === "x.com" ||
+    host.endsWith(".x.com") ||
+    host === "twitter.com" ||
+    host.endsWith(".twitter.com")
+  ) {
+    return PROVIDER_LOGOS.grok;
+  }
+  return undefined;
+}
 
 const GROUP_SKILL_PRESETS: Array<Omit<GroupSharedSkill, "id" | "enabled">> = [
   {
@@ -3284,17 +3325,7 @@ interface SidebarQuotaSummary {
   barPct: number | null;
   wideText: string;
   narrowText: string;
-  resetText: string;
   title: string;
-}
-
-function formatCompactSidebarReset(raw: string | null): string {
-  const short = formatShortResetText(raw);
-  if (!short) return "";
-  if (!/(重置|有效|后|天|小时|分|秒|reset|expire|valid|\d)/i.test(short)) {
-    return "";
-  }
-  return short.replace(/^约\s*/, "").trim();
 }
 
 function buildSidebarQuotaSummary(
@@ -3318,100 +3349,32 @@ function buildSidebarQuotaSummary(
           ? "low"
           : "normal";
 
-  const resetText = formatCompactSidebarReset(d?.planSubtext ?? null);
-
   if (tone === "limited") {
-    const limitedLabel =
-      quotaState.label && quotaState.label !== t("用尽") ? quotaState.label : t("已限额");
+    const usedText = t("已用 {0}%", 100);
     return {
       tone: "limited",
       barPct: 100,
-      wideText: limitedLabel,
-      narrowText: t("已限额"),
-      resetText,
-      title: [acc.quotaText ? tBackend(acc.quotaText) : limitedLabel, d?.planSubtext ? tBackend(d.planSubtext) : ""].filter(Boolean).join(" · "),
+      wideText: usedText,
+      narrowText: usedText,
+      title: usedText,
     };
   }
 
   if (d) {
-    const extraIsCap = Boolean(d.extraLabel && /月|周|monthly|weekly/i.test(d.extraLabel));
-    if (extraIsCap) {
-      const primaryPct =
-        typeof d.planUsedPercent === "number"
+    const usedPct =
+      quotaState.status === "extra" && typeof d.extraUsedPercent === "number"
+        ? Math.max(0, Math.min(100, d.extraUsedPercent))
+        : typeof d.planUsedPercent === "number"
           ? Math.max(0, Math.min(100, d.planUsedPercent))
           : null;
-      const secondaryPct =
-        typeof d.extraUsedPercent === "number"
-          ? Math.max(0, Math.min(100, d.extraUsedPercent))
-          : null;
-      const primaryKey = /5小时|5h/i.test(d.planLabel) ? "5h {0}%" : "日 {0}%";
-      const secondaryKey = /周|weekly/i.test(d.extraLabel || "") ? "周 {0}%" : "月 {0}%";
-      const parts: string[] = [];
-      if (primaryPct !== null) parts.push(t(primaryKey, primaryPct));
-      if (secondaryPct !== null) parts.push(t(secondaryKey, secondaryPct));
-      const fallback = tBackend(splitQuotaValue(d.planValue).main || acc.quotaText || "");
-      const wideText = parts.length > 0 ? parts.join(" · ") : fallback;
-      const narrowText = primaryPct !== null ? t(primaryKey, primaryPct) : fallback;
-      return {
-        tone,
-        barPct: primaryPct,
-        wideText,
-        narrowText,
-        resetText,
-        title: [acc.quotaText ? tBackend(acc.quotaText) : wideText, d.planSubtext ? tBackend(d.planSubtext) : ""].filter(Boolean).join(" · "),
-      };
-    }
-
-    if (quotaState.status === "extra") {
-      const shortExtra = formatShortExtraText(d, quotaState.extraDepleted) || t("用额外");
-      const extraPct =
-        typeof d.extraUsedPercent === "number"
-          ? Math.max(0, Math.min(100, d.extraUsedPercent))
-          : null;
-      return {
-        tone: "extra",
-        barPct: extraPct ?? 100,
-        wideText: shortExtra,
-        narrowText: extraPct !== null ? t("额外 {0}%", extraPct) : t("用额外"),
-        resetText: formatCompactSidebarReset(d.extraSubtext ?? d.planSubtext ?? null),
-        title:
-          [
-            d.extraLabel ? tBackend(d.extraLabel) : "",
-            d.extraValue ? tBackend(d.extraValue) : "",
-            d.extraSubtext ? tBackend(d.extraSubtext) : "",
-          ].filter(Boolean).join(" · ") || shortExtra,
-      };
-    }
-
-    if (typeof d.planUsedPercent === "number") {
-      const usedPct = Math.max(0, Math.min(100, d.planUsedPercent));
-      const hasUsableExtra =
-        Boolean(d.extraLabel || d.extraValue || d.extraUsedPercent !== null) &&
-        !quotaState.extraDepleted;
-      const baseText = t("已用 {0}%", usedPct);
-      const wideText = hasUsableExtra ? `${baseText} · ${t("+额外")}` : baseText;
-      return {
-        tone,
-        barPct: usedPct,
-        wideText,
-        narrowText: `${usedPct}%`,
-        resetText,
-        title: [acc.quotaText ? tBackend(acc.quotaText) : wideText, d.planSubtext ? tBackend(d.planSubtext) : ""].filter(Boolean).join(" · "),
-      };
-    }
-
-    const parsedMain = tBackend(splitQuotaValue(d.planValue).main || acc.quotaText || "");
-    const pct =
-      typeof acc.quotaPercent === "number"
-        ? Math.max(0, Math.min(100, acc.quotaPercent))
-        : null;
+    if (usedPct === null) return null;
+    const usedText = t("已用 {0}%", usedPct);
     return {
       tone,
-      barPct: pct,
-      wideText: parsedMain,
-      narrowText: parsedMain,
-      resetText,
-      title: [acc.quotaText ? tBackend(acc.quotaText) : parsedMain, d.planSubtext ? tBackend(d.planSubtext) : ""].filter(Boolean).join(" · "),
+      barPct: usedPct,
+      wideText: usedText,
+      narrowText: usedText,
+      title: usedText,
     };
   }
 
@@ -3420,15 +3383,13 @@ function buildSidebarQuotaSummary(
       ? Math.max(0, Math.min(100, acc.quotaPercent))
       : null;
   const usedBar = remPct !== null ? Math.max(0, Math.min(100, 100 - remPct)) : null;
-  const text =
-    (acc.quotaText ? tBackend(acc.quotaText.trim()) : "") || (usedBar !== null ? t("已用 {0}%", usedBar) : "");
-  if (!text) return null;
+  if (usedBar === null) return null;
+  const text = t("已用 {0}%", usedBar);
   return {
     tone,
     barPct: usedBar,
     wideText: text,
-    narrowText: usedBar !== null ? `${usedBar}%` : text,
-    resetText: "",
+    narrowText: text,
     title: text,
   };
 }
@@ -3439,15 +3400,29 @@ function renderSidebarQuotaStrip(acc: AccountRecord, summary: SidebarQuotaSummar
     summary.barPct !== null
       ? `<span class="wx-quota-bar ${summary.tone}"><i style="width:${summary.barPct}%"></i></span>`
       : "";
-  const resetHtml = summary.resetText
-    ? `<span class="wx-quota-reset">${escapeHtml(summary.resetText)}</span>`
-    : "";
   return `
     <div class="wx-quota-strip ${summary.tone}" data-quota-hover-provider="${escapeHtml(acc.providerId)}" data-quota-hover-uuid="${escapeHtml(acc.uuid)}">
       ${barHtml}
       <span class="wx-quota-text wx-quota-text-wide">${escapeHtml(summary.wideText)}</span>
       <span class="wx-quota-text wx-quota-text-narrow">${escapeHtml(summary.narrowText)}</span>
-      ${resetHtml}
+    </div>
+  `;
+}
+
+function renderChatUsageRail(summary: SidebarQuotaSummary | null): string {
+  if (!summary || summary.barPct === null) return "";
+  const usedPct = Math.max(0, Math.min(100, Math.round(summary.barPct)));
+  const tone =
+    summary.tone === "limited" || usedPct > 80
+      ? "critical"
+      : summary.tone === "low"
+        ? "low"
+        : "normal";
+  const label = t("已用 {0}%", usedPct);
+  return `
+    <div class="wx-chat-usage ${tone}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">
+      <span class="wx-chat-usage-value">${escapeHtml(label)}</span>
+      <span class="wx-chat-usage-bar"><i style="width:${usedPct}%"></i></span>
     </div>
   `;
 }
@@ -3832,7 +3807,7 @@ function renderDesktopWindowBrand(): string {
 function renderDesktopStatusbar(state: ManagerSnapshot): string {
   const syncInd = getCloudSyncIndicator(state);
   const dotClass = syncInd ? syncInd.dotClass : "idle";
-  const syncText = syncInd ? syncInd.badgeText : t("本地模式");
+  const syncText = syncInd ? syncInd.badgeText : t("仅本机");
   const syncTip = syncInd ? syncInd.tooltip : t("跨设备多端加密同步");
   const accountCount = state.accounts.length;
   const adapterCount = state.providers.filter((p) => p.enabled).length;
@@ -3841,9 +3816,9 @@ function renderDesktopStatusbar(state: ManagerSnapshot): string {
     <footer class="wx-statusbar" data-wx-drag="1">
       <span class="wx-sb-chip" title="${escapeHtml(syncTip)}"><span class="wx-sb-dot ${dotClass}"></span>${escapeHtml(syncText)}</span>
       <span class="wx-sb-chip" title="${tHtml("已登录账号数量")}">${tHtml("账号")} <b>${accountCount}</b></span>
-      <span class="wx-sb-chip" title="${tHtml("已启用适配器数量")}">${tHtml("适配器")} <b>${adapterCount}</b></span>
+      <span class="wx-sb-chip" title="${tHtml("已启用平台数量")}">${tHtml("平台")} <b>${adapterCount}</b></span>
       <span class="wx-sb-chip" title="${tHtml("全部会话未读消息")}">${tHtml("未读")} <b class="${unread > 0 ? "is-accent" : ""}">${unread}</b></span>
-      <span class="wx-sb-chip wx-sb-mem" data-mem-other-chip ${memorySampleAt > 0 ? "" : "hidden"} title="${tHtml("估算值：未归因到账号的 WebContent 进程 RSS 之和，每 30 秒刷新")}">${tHtml("其他后台")} <b data-mem-other>${formatBytes(backgroundMemoryBytes)}</b><span class="wx-sb-est">${tHtml("估算")}</span></span>
+      <span class="wx-sb-chip wx-sb-mem" data-mem-other-chip ${memorySampleAt > 0 ? "" : "hidden"} title="${tHtml("估算值：未归因到账号的 WebContent 进程 RSS 之和，每 30 秒刷新")}">${tHtml("后台")} <b data-mem-other>${formatBytes(backgroundMemoryBytes)}</b></span>
       <span class="wx-sb-gap"></span>
       <button class="wx-sb-btn" type="button" data-sb-proxy="theme-toggle-btn" title="${tHtml("外观主题：{0}（点击切换）", themeLabel(themeMode))}">${themeIcon(themeMode)}</button>
       <button class="wx-sb-btn" type="button" data-sb-proxy="settings-btn" title="${tHtml("托盘常驻与全局快捷键设置")}">${ICON_SETTINGS}</button>
@@ -4121,6 +4096,48 @@ function renderChatPlatformFilterBar(state: ManagerSnapshot, variant: "desktop" 
   `;
 }
 
+let chatFilterBarFitObserver: ResizeObserver | null = null;
+
+function fitChatFilterBars(): void {
+  document.querySelectorAll<HTMLElement>(".wx-chat-filter-bar:not(.is-mobile)").forEach((bar) => {
+    const pills = Array.from(bar.querySelectorAll<HTMLElement>(".wx-chat-filter-pill"));
+    const configBtn = bar.querySelector<HTMLElement>("#chat-filter-config-btn");
+    pills.forEach((pill) => pill.classList.remove("is-fit-hidden"));
+    if (!configBtn || pills.length === 0) return;
+
+    const styles = getComputedStyle(bar);
+    const gap = Number.parseFloat(styles.columnGap || styles.gap) || 0;
+    const available =
+      bar.clientWidth -
+      Number.parseFloat(styles.paddingLeft) -
+      Number.parseFloat(styles.paddingRight) -
+      configBtn.offsetWidth -
+      gap;
+    let used = 0;
+    for (let i = 0; i < pills.length; i += 1) {
+      const pillWidth = pills[i].offsetWidth;
+      const nextUsed = used + (i > 0 ? gap : 0) + pillWidth;
+      if (nextUsed > available) {
+        pills.slice(i).forEach((pill) => pill.classList.add("is-fit-hidden"));
+        break;
+      }
+      used = nextUsed;
+    }
+  });
+}
+
+function syncChatFilterBarFit(): void {
+  fitChatFilterBars();
+  if (!chatFilterBarFitObserver) {
+    chatFilterBarFitObserver = new ResizeObserver(() => fitChatFilterBars());
+  } else {
+    chatFilterBarFitObserver.disconnect();
+  }
+  document
+    .querySelectorAll<HTMLElement>(".wx-chat-filter-bar:not(.is-mobile)")
+    .forEach((bar) => chatFilterBarFitObserver?.observe(bar));
+}
+
 function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
   const providerMap = new Map(state.providers.map((p) => [p.id, p]));
   const directChatMap = new Map<string, CueDirectChatRecord>();
@@ -4188,7 +4205,6 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
             </div>
             <div class="wx-chat-sub">
               <span class="wx-chat-preview">${escapeHtml(rawPreview)}</span>
-              <button class="wx-pin-btn ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${pinned ? t("取消置顶") : t("置顶会话")}" type="button">${pinned ? t("已置顶") : t("置顶")}</button>
               <button class="wx-pin-btn wx-row-del" data-edit-group-id="${escapeHtml(g.id)}" title="${tHtml("编辑群成员与名称")}" type="button">${ICON_EDIT}</button>
               <button class="wx-pin-btn wx-row-del danger" data-delete-group-id="${escapeHtml(g.id)}" title="${tHtml("删除群聊")}" type="button">${ICON_TRASH}</button>
             </div>
@@ -4218,13 +4234,12 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     }
     const active = viewMode === "provider" && isSameKey(state.activeAccount, acc);
     const switching = isSameKey(effectiveSwitchingKey(state), acc);
-    const lightweight = usesNativeDirectStage(acc);
     const presence = resolveAccountPresence(state, acc);
     const sidebarQuota = buildSidebarQuotaSummary(acc, presence, quotaState);
     const id = `acc:${acc.providerId}:${acc.uuid}`;
     const pinned = desktopPinnedIds.has(id);
     const isAlertSub = presence.state === "offline" || presence.state === "limited";
-    let preview = lightweight ? t("⚡ 轻量原生对话") : t("网页隔离会话");
+    let preview = "";
     if (presence.state === "offline") {
       preview = pageError ? tBackend(pageError) : t("登录态失效，请重登");
     } else if (presence.state === "limited" && !lastDirect) {
@@ -4233,17 +4248,15 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
       preview = lastDirect.content.trim()
         ? `${lastDirect.role === "user" ? t("我: ") : ""}${lastDirect.content.trim()}`
         : t("[附件 {0}]", lastDirect.media?.length ?? 1);
-    } else if (!sidebarQuota && acc.quotaText) {
-      preview = tBackend(acc.quotaText);
-    } else if (sidebarQuota) {
-      preview = lightweight ? t("点击开始对话") : t("点击打开会话");
     }
+    const presenceTitle = presence.resetText
+      ? `${presence.label} · ${presence.resetText}`
+      : presence.label;
     const timeMs = Math.max(
       lastDirect?.createdAtMs ?? 0,
       acc.createdAtMs,
       chatActivityAt(id)
     );
-    const timeText = lastDirect ? formatShortTime(lastDirect.createdAtMs) : "";
     const unread = getUnreadCount(unreadKeyForAccount(acc.providerId, acc.uuid));
 
     entries.push({
@@ -4254,28 +4267,30 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
       timeMs,
       html: `
         <div class="wx-chat-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${pinned ? "pinned" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}">
-          <div class="wx-chat-avatar ${isAlertSub ? "warn" : ""}">
-            ${(() => {
-              const av = resolveAccountAvatarUrl(acc);
-              return av ? `<img src="${escapeHtml(av)}" alt="" class="wx-avatar-img" />` : `<span>${escapeHtml(computeAvatarText(acc))}</span>`;
-            })()}
-            <span class="wx-micro-badge">${renderProviderLogo(prov, "wx-micro-logo")}</span>
-            ${unread > 0 ? renderUnreadBadgeHtml(unread) : renderPresencePip(presence)}
+          <div class="wx-chat-avatar-wrap" title="${escapeHtml(`${localizeAccountAlias(acc.alias)} · ${localizeProviderShortName(prov)} · ${presenceTitle}`)}">
+            <div class="wx-chat-avatar ${isAlertSub ? "warn" : ""}" style="--wx-avatar-color:var(--fill-2)">
+              ${(() => {
+                const av = resolveAccountAvatarUrl(acc);
+                return av ? `<img src="${escapeHtml(av)}" alt="" class="wx-avatar-img" />` : `<span>${escapeHtml(computeAvatarText(acc))}</span>`;
+              })()}
+              ${unread > 0 ? renderUnreadBadgeHtml(unread) : ""}
+            </div>
+            <span class="wx-provider-logo-badge" title="${escapeHtml(localizeProviderShortName(prov))}">
+              ${renderProviderLogo(prov, "wx-provider-logo")}
+            </span>
           </div>
           <div class="wx-chat-body">
             <div class="wx-chat-top">
               <span class="wx-chat-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
-              <span class="wx-brand-tag ${lightweight ? "proto" : "web"}">${escapeHtml(localizeProviderShortName(prov))}${lightweight ? t(" ⚡协议") : t(" · 网页")}</span>
-              ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
+              <span class="wx-account-presence ${presence.state}" title="${escapeHtml(presenceTitle)}"><i aria-hidden="true"></i>${escapeHtml(presence.label)}</span>
             </div>
             <div class="wx-chat-sub">
-              <span class="wx-chat-preview ${presence.state === "limited" ? "limited" : isAlertSub ? "warn" : ""}">${escapeHtml(preview)}</span>
+              ${renderChatUsageRail(sidebarQuota)}
+              ${preview ? `<span class="wx-chat-preview ${presence.state === "limited" ? "limited" : isAlertSub ? "warn" : ""}" title="${escapeHtml(preview)}">${escapeHtml(preview)}</span>` : ""}
               <span class="wx-chat-sub-ops">
-                <button class="wx-pin-btn ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${pinned ? t("取消置顶") : t("置顶会话")}" type="button">${pinned ? t("已置顶") : t("置顶")}</button>
                 <button class="wx-chat-del-btn ${presence.state === "offline" ? "always-show" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-remove-uuid="${escapeHtml(acc.uuid)}" title="${tHtml("移除该账号")}" type="button">${ICON_TRASH}</button>
               </span>
             </div>
-            ${renderSidebarQuotaStrip(acc, sidebarQuota)}
           </div>
         </div>
       `,
@@ -4334,7 +4349,6 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
             </div>
             <div class="wx-chat-sub">
               <span class="wx-chat-preview">${escapeHtml(preview)}</span>
-              <button class="wx-pin-btn ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${pinned ? t("取消置顶") : t("置顶会话")}" type="button">${pinned ? t("已置顶") : t("置顶")}</button>
               <button class="wx-pin-btn wx-row-del danger" data-delete-ext-session-id="${escapeHtml(ext.id)}" title="${tHtml("删除会话")}" type="button">${ICON_TRASH}</button>
             </div>
           </div>
@@ -6054,8 +6068,6 @@ function renderDesktopStageArea(
   const winControls = renderWindowsCaptionControls(state.platform);
 
   if (isWebViewStage && activeAcc) {
-    const prov = state.providers.find((p) => p.id === activeAcc.providerId) ?? provider;
-    const quotaState = resolveQuotaState(activeAcc);
     const presence = resolveAccountPresence(state, activeAcc);
     const poolSummary = resolveAccountPoolSummary(state, activeAcc);
     const routeLabel = poolSummary
@@ -6072,11 +6084,11 @@ function renderDesktopStageArea(
     const modeHtml = supportsLightweight
       ? `
         <div class="wx-mode-seg" role="group" aria-label="${tHtml("对话模式切换")}">
-          <button class="wx-mode-opt" data-provider-id="${escapeHtml(activeAcc.providerId)}" data-toggle-lightweight-uuid="${escapeHtml(activeAcc.uuid)}" data-lightweight-enabled="0" title="${tHtml("切换到轻量原生协议对话（支持控制电脑）")}" type="button">${tHtml("⚡ 协议")}</button>
-          <span class="wx-mode-opt active">${tHtml("网页")}</span>
+          <button class="wx-mode-opt" data-provider-id="${escapeHtml(activeAcc.providerId)}" data-toggle-lightweight-uuid="${escapeHtml(activeAcc.uuid)}" data-lightweight-enabled="0" title="${tHtml("切换到轻量原生协议对话（支持控制电脑）")}" type="button">${tHtml("⚡协议")}</button>
+          <span class="wx-mode-opt active" title="${tHtml("当前为网页隔离模式")}">${tHtml("网页")}</span>
         </div>
       `
-      : `<span class="wx-stage-mode-pill webview">${tHtml("网页隔离")}</span>`;
+      : `<span class="wx-stage-mode-pill webview" title="${tHtml("当前为网页隔离模式")}">${tHtml("网页")}</span>`;
     const wvNavKey = `${activeAcc.providerId}:${activeAcc.uuid}`;
     const wvNavValue =
       webviewAddressKey === wvNavKey ? (webviewAddressDraft ?? webviewAddressUrl) : "";
@@ -6085,16 +6097,12 @@ function renderDesktopStageArea(
         <header class="wx-stage-header" data-wx-drag="1">
           <div class="wx-stage-title-wrap" data-wx-drag="1">
             ${renderDesktopPaneToggleGroup()}
-            <span class="wx-hdr-presence ${presence.state}" title="${escapeHtml(presence.label)}"></span>
             <span class="wx-stage-title">${escapeHtml(localizeAccountAlias(activeAcc.alias))}</span>
-            <span class="wx-brand-tag">${escapeHtml(localizeProviderShortName(prov))}</span>
             ${modeHtml}
             ${
               presence.state === "limited"
                 ? `<button class="wx-limit-switch-btn" data-smart-switch-provider="${escapeHtml(activeAcc.providerId)}" type="button" title="${tHtml("当前账号已达限额，点击智能切到有余量的账号")}">${tHtml("已限额{0} · 智能切号", presence.resetText ? ` · ${escapeHtml(presence.resetText)}` : "")}</button>`
-                : activeAcc.quotaText
-                  ? `<span class="wx-stage-quota-pill ${quotaState.status}">${escapeHtml(tBackend(activeAcc.quotaText))}</span>`
-                  : ""
+                : ""
             }
             ${routeLabel ? `<span class="wx-stage-route-pill">${escapeHtml(routeLabel)}</span>` : ""}
           </div>
@@ -6110,7 +6118,7 @@ function renderDesktopStageArea(
             ${winControls}
           </div>
         </header>
-        <div class="wx-webview-navbar">
+        <div class="wx-webview-navbar" role="toolbar" aria-label="${tHtml("网页导航")}">
           <button id="wx-wv-back-btn" class="wx-wv-nav-btn" title="${tHtml("返回上一页")}" aria-label="${tHtml("返回上一页")}" type="button">${ICON_BACK}</button>
           <button id="wx-wv-forward-btn" class="wx-wv-nav-btn" title="${tHtml("前进")}" aria-label="${tHtml("前进")}" type="button">${ICON_FORWARD}</button>
           <input id="wx-wv-url-input" class="wx-wv-url-input" type="text" value="${escapeHtml(wvNavValue)}" placeholder="${tHtml("输入网址，回车打开（例如 chatgpt.com）")}" autocomplete="off" spellcheck="false" aria-label="${tHtml("网址")}" />
@@ -6506,7 +6514,7 @@ function effectiveSwitchingKey(state: ManagerSnapshot): AccountKey | null {
 }
 
 function renderProviderLogo(provider: ProviderInfo, extraClass = ""): string {
-  const cfg = PROVIDER_LOGOS[provider.id];
+  const cfg = providerLogoSpec(provider);
   if (cfg) {
     const cls = `${extraClass} ${cfg.fullBleed ? "full-bleed" : ""} ${cfg.monoDark ? "mono-dark-logo" : ""}`.trim();
     return `<img src="${cfg.src}" alt="${escapeHtml(provider.shortName)}" class="${cls}" draggable="false" />`;
@@ -7489,12 +7497,6 @@ async function callCommand(
       if (myGen !== navSwitchGen) return true;
       snapshot = nextSnap;
       syncViewModeFromSnapshot(snapshot);
-      // 打开会话即视为"最近用过"，聊天列表会把它排到前边
-      if (cmd === "switch_account") {
-        markChatActivity(`acc:${String(args.providerId ?? "")}:${String(args.uuid ?? "")}`);
-      } else if (cmd === "select_group_chat") {
-        markChatActivity(`group:${String(args.groupId ?? "")}`);
-      }
       return true;
     } catch (err) {
       if (myGen === navSwitchGen && snapshot) {
@@ -11044,18 +11046,21 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
       rank: 1,
       html: `
         <div class="wx-chat-row wx-mob-chat-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}">
-          <div class="wx-chat-avatar ${isAlertSub ? "warn" : ""}">
-            ${(() => {
-              const av = resolveAccountAvatarUrl(acc);
-              return av ? `<img src="${escapeHtml(av)}" alt="" class="wx-avatar-img" draggable="false" />` : `<span>${escapeHtml(computeAvatarText(acc))}</span>`;
-            })()}
-            <span class="wx-micro-badge">${renderProviderLogo(prov, "wx-micro-logo")}</span>
-            ${unread > 0 ? renderUnreadBadgeHtml(unread) : renderPresencePip(presence)}
+          <div class="wx-chat-avatar-wrap" title="${escapeHtml(`${localizeAccountAlias(acc.alias)} · ${localizeProviderShortName(prov)} · ${presence.label}`)}">
+            <div class="wx-chat-avatar ${isAlertSub ? "warn" : ""}" style="--wx-avatar-color:var(--fill-2)">
+              ${(() => {
+                const av = resolveAccountAvatarUrl(acc);
+                return av ? `<img src="${escapeHtml(av)}" alt="" class="wx-avatar-img" draggable="false" />` : `<span>${escapeHtml(computeAvatarText(acc))}</span>`;
+              })()}
+              ${unread > 0 ? renderUnreadBadgeHtml(unread) : ""}
+            </div>
+            <span class="wx-provider-logo-badge" title="${escapeHtml(localizeProviderShortName(prov))}">
+              ${renderProviderLogo(prov, "wx-provider-logo")}
+            </span>
           </div>
           <div class="wx-chat-body">
             <div class="wx-chat-top">
               <span class="wx-chat-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
-              <span class="wx-brand-tag ${lightweight ? "proto" : "web"}">${escapeHtml(localizeProviderShortName(prov))}${lightweight ? t(" ⚡协议") : t(" · 网页")}</span>
               ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
             </div>
             <div class="wx-chat-sub">
@@ -14240,6 +14245,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
 
 /// 同一帧内的多次快照只触发一次整页渲染。
 let snapshotRenderScheduled = false;
+let interactionRenderScheduled = false;
 
 function scheduleSnapshotRender(): void {
   if (snapshotRenderScheduled) return;
@@ -14250,6 +14256,15 @@ function scheduleSnapshotRender(): void {
     saveScrollPosition();
     render();
     restoreScrollPosition();
+  });
+}
+
+function scheduleInteractionRender(): void {
+  if (interactionRenderScheduled) return;
+  interactionRenderScheduled = true;
+  requestAnimationFrame(() => {
+    interactionRenderScheduled = false;
+    rerenderPreservingScroll();
   });
 }
 
@@ -14384,7 +14399,7 @@ function render(): void {
   } else {
     syncDesktopNoticeAutoDismiss(snapshot);
     root.innerHTML = `
-      <div class="desktop-shell wx-desktop ${snapshot.platform === "windows" ? "is-windows" : snapshot.platform === "macos" ? "is-macos" : ""}">
+      <div class="desktop-shell wx-desktop ${snapshot.platform === "windows" ? "is-windows" : snapshot.platform === "macos" ? "is-macos" : ""}" data-wx-drag="1" data-tauri-drag-region>
         ${renderDesktopLeftRail(snapshot)}
         ${renderDesktopMiddleColumn(snapshot, provider)}
         ${renderDesktopStageArea(snapshot, provider, isGroupsView)}
@@ -14403,6 +14418,7 @@ function render(): void {
   }
 
   bindEvents(snapshot, provider);
+  syncChatFilterBarFit();
   void refreshWebviewAddressBar();
   hydrateCachedMediaElements();
   if (accountInputSelection) {
@@ -14453,6 +14469,7 @@ function render(): void {
 }
 
 let suppressMobileRowClickUntilMs = 0;
+let windowDoubleClickEventsBound = false;
 
 function bindGroupMessageRegionEvents(
   state: ManagerSnapshot,
@@ -15067,7 +15084,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   const mobileMsgSearchInput = document.querySelector<HTMLInputElement>("#mobile-messages-search");
   mobileMsgSearchInput?.addEventListener("input", () => {
     mobileMessagesQuery = mobileMsgSearchInput.value;
-    rerenderPreservingScroll();
+    scheduleInteractionRender();
   });
 
   document.querySelector("#mobile-messages-search-clear")?.addEventListener("click", () => {
@@ -15078,7 +15095,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   const mobileSearchInput = document.querySelector<HTMLInputElement>("#mobile-contact-search");
   mobileSearchInput?.addEventListener("input", () => {
     mobileContactQuery = mobileSearchInput.value;
-    rerenderPreservingScroll();
+    scheduleInteractionRender();
   });
 
   document.querySelector("#mobile-contact-search-clear")?.addEventListener("click", () => {
@@ -15193,7 +15210,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   const desktopSearchInput = document.querySelector<HTMLInputElement>("#desktop-search-input");
   desktopSearchInput?.addEventListener("input", () => {
     desktopSearchQuery = desktopSearchInput.value;
-    rerenderPreservingScroll();
+    scheduleInteractionRender();
   });
 
   document.querySelector("#desktop-search-clear")?.addEventListener("click", () => {
@@ -15388,12 +15405,26 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const startX = ev.clientX;
       const startRail = desktopSidebarLayout.railWidth;
       const startList = desktopSidebarLayout.listWidth;
-      const handleMove = (mv: PointerEvent) => {
-        onMove(mv.clientX - startX, startRail, startList);
+      let pendingClientX = startX;
+      let moveRaf: number | null = null;
+      const applyPendingMove = () => {
+        moveRaf = null;
+        onMove(pendingClientX - startX, startRail, startList);
         applyDesktopSidebarDom(false);
         syncDesktopLeftPaneWidthToBackend(false);
       };
+      const handleMove = (mv: PointerEvent) => {
+        pendingClientX = mv.clientX;
+        if (moveRaf === null) {
+          moveRaf = requestAnimationFrame(applyPendingMove);
+        }
+      };
       const handleUp = () => {
+        if (moveRaf !== null) {
+          cancelAnimationFrame(moveRaf);
+          moveRaf = null;
+        }
+        applyPendingMove();
         el.classList.remove("dragging");
         document.body.classList.remove("wx-col-resizing");
         el.removeEventListener("pointermove", handleMove);
@@ -15555,28 +15586,36 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   });
 
   document.querySelectorAll<HTMLElement>("[data-wx-drag]").forEach((el) => {
-    el.addEventListener("mousedown", (ev) => {
-      if (isMobilePlatform(state.platform) || ev.button !== 0 || modal.kind !== "none") return;
-      const target = ev.target as HTMLElement | null;
-      if (
-        target?.closest(
-          "button, a, input, textarea, select, [role='button'], [role='menu'], .wx-search-box, .wx-mode-seg, .wx-pane-toggle-group, .wx-col-resizer"
-        )
-      ) {
-        return;
-      }
-      // data-wx-drag 大量嵌套（如 wx-stage-header 内含 wx-stage-title-wrap、
-      // wx-rail 内含 wx-rail-brand）。mousedown 会沿祖先冒泡，导致同一批监听器
-      // 里多层同时响应：双击时 toggle_maximize 被调用两次，表现为「放大后立刻缩小」。
-      // 只让离点击目标最近的那一层拖拽区处理，单次点击/双击都只触发一次。
-      if (target?.closest("[data-wx-drag]") !== el) return;
-      if (ev.detail === 2) {
-        void invoke("window_control", { action: "toggle_maximize" }).catch(() => {});
-      } else {
-        void invoke("window_control", { action: "start_dragging" }).catch(() => {});
-      }
-    });
+    el.setAttribute("data-tauri-drag-region", "");
   });
+
+  if (!windowDoubleClickEventsBound) {
+    windowDoubleClickEventsBound = true;
+    document.addEventListener(
+      "dblclick",
+      (ev) => {
+        if (
+          !snapshot ||
+          isMobilePlatform(snapshot.platform) ||
+          ev.button !== 0 ||
+          modal.kind !== "none"
+        ) {
+          return;
+        }
+        const target = ev.target as HTMLElement | null;
+        if (
+          target?.closest(
+            "button, a, input, textarea, select, [role='button'], [role='menu'], .wx-search-box, .wx-mode-seg, .wx-pane-toggle-group, .wx-col-resizer"
+          )
+        ) {
+          return;
+        }
+        if (!target?.closest("[data-wx-drag]")) return;
+        void invoke("window_control", { action: "toggle_maximize" }).catch(() => {});
+      },
+      true
+    );
+  }
 
   document.querySelector("#win-minimize-btn")?.addEventListener("click", () => {
     void invoke("window_control", { action: "minimize" }).catch(() => {});
@@ -15972,7 +16011,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector<HTMLInputElement>("#group-search-input")?.addEventListener("input", (ev) => {
     groupSearchQuery = (ev.currentTarget as HTMLInputElement).value;
-    rerenderPreservingScroll();
+    scheduleInteractionRender();
   });
 
   document.querySelector("#group-search-clear-btn")?.addEventListener("click", () => {

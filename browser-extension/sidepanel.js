@@ -35,6 +35,9 @@ const I18N = {
     cancelled: "任务已取消",
     stepPrefix: "步骤",
     loadingReply: "正在思考或读取页面...",
+    pagePreview: "网页快照",
+    pageCapturedAt: "完成时间",
+    openPage: "打开网页",
     takeoverBtn: "人工接管",
     engineCdp: "CDP",
     engineDom: "DOM",
@@ -110,6 +113,9 @@ const I18N = {
     cancelled: "Task cancelled",
     stepPrefix: "Step",
     loadingReply: "Thinking...",
+    pagePreview: "Page preview",
+    pageCapturedAt: "Captured",
+    openPage: "Open page",
     takeoverBtn: "Take Over",
     engineCdp: "CDP",
     engineDom: "DOM",
@@ -222,9 +228,15 @@ function applyLanguage() {
 async function saveReloadSnapshot() {
   try {
     const draft = $("#prompt-input")?.value || "";
+    const savedMessages = messages.slice(-40).map((message) => ({
+      ...message,
+      pagePreview: message.pagePreview
+        ? { ...message.pagePreview, screenshotDataUrl: "" }
+        : null,
+    }));
     await chrome.storage.local.set({
       [RELOAD_SNAPSHOT_KEY]: {
-        messages: messages.slice(-40),
+        messages: savedMessages,
         draft,
         ts: Date.now(),
       },
@@ -383,6 +395,74 @@ function stripNoteActionFence(text) {
     .trim();
 }
 
+function renderPagePreview(preview) {
+  if (!preview || (!preview.title && !preview.url)) return null;
+  const card = document.createElement("section");
+  card.className = "task-preview-card";
+
+  const head = document.createElement("div");
+  head.className = "task-preview-head";
+  const label = document.createElement("span");
+  label.className = "task-preview-label";
+  label.textContent = tr("pagePreview");
+  head.appendChild(label);
+
+  const safeUrl = (() => {
+    try {
+      const url = new URL(preview.url);
+      return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+    } catch {
+      return "";
+    }
+  })();
+
+  if (safeUrl) {
+    const openButton = document.createElement("button");
+    openButton.className = "task-preview-open";
+    openButton.type = "button";
+    openButton.textContent = tr("openPage");
+    openButton.onclick = () => {
+      void chrome.tabs.create({ url: safeUrl }).catch((err) => {
+        messages.push({ role: "error", label: tr("brand"), text: String(err?.message || err) });
+        renderFeed();
+      });
+    };
+    head.appendChild(openButton);
+  }
+  card.appendChild(head);
+
+  if (/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(preview.screenshotDataUrl || "")) {
+    const image = document.createElement("img");
+    image.className = "task-preview-image";
+    image.src = preview.screenshotDataUrl;
+    image.alt = preview.title || tr("pagePreview");
+    card.appendChild(image);
+  }
+
+  const title = document.createElement("div");
+  title.className = "task-preview-title";
+  title.textContent = preview.title || safeUrl || "";
+  card.appendChild(title);
+
+  if (safeUrl) {
+    const urlLabel = document.createElement("div");
+    urlLabel.className = "task-preview-url";
+    urlLabel.textContent = safeUrl;
+    urlLabel.title = safeUrl;
+    card.appendChild(urlLabel);
+  }
+
+  const time = Number(preview.capturedAt);
+  const capturedAt = new Date(time);
+  if (Number.isFinite(time) && time > 0 && !Number.isNaN(capturedAt.getTime())) {
+    const captured = document.createElement("div");
+    captured.className = "task-preview-time";
+    captured.textContent = `${tr("pageCapturedAt")} · ${capturedAt.toLocaleString(lang === "zh" ? "zh-CN" : "en")}`;
+    card.appendChild(captured);
+  }
+  return card;
+}
+
 function noteKindLabel(kind) {
   if (kind === "append") return tr("noteKindAppend");
   if (kind === "replace") return tr("noteKindReplace");
@@ -456,6 +536,9 @@ function renderFeed() {
     const body = document.createElement("div");
     body.textContent = displayText || (m.pending ? tr("loadingReply") : "");
     el.appendChild(body);
+
+    const pagePreview = renderPagePreview(m.pagePreview);
+    if (pagePreview) el.appendChild(pagePreview);
 
     if (Array.isArray(m.steps) && m.steps.length) {
       const box = document.createElement("div");
@@ -686,6 +769,13 @@ function updateActiveAssistantMessage(task) {
   }
   if (Array.isArray(task.steps)) {
     m.steps = task.steps;
+  }
+  if (task.pagePreview) {
+    const previousScreenshot = m.pagePreview?.screenshotDataUrl || "";
+    m.pagePreview = {
+      ...task.pagePreview,
+      screenshotDataUrl: task.pagePreview.screenshotDataUrl || previousScreenshot,
+    };
   }
   renderFeed();
 }

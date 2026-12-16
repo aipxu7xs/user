@@ -688,6 +688,62 @@ async function collectDomSnapshot(tab, opts = {}) {
   };
 }
 
+async function captureTaskPreview(tabId, includeScreenshot) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab) return null;
+    let pageUrl = "";
+    try {
+      const parsedUrl = new URL(String(tab.url || ""));
+      if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
+        pageUrl = `${parsedUrl.origin}${parsedUrl.pathname}`;
+      }
+    } catch {
+      pageUrl = "";
+    }
+    let screenshotDataUrl = "";
+    if (includeScreenshot && typeof tab.windowId === "number") {
+      try {
+        const activeTabs = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+        if (activeTabs.some((item) => item.id === tabId)) {
+          await chrome.scripting.executeScript({
+            target: { tabId },
+            files: ["content_bridge.js"],
+          });
+          await chrome.scripting.executeScript({
+            target: { tabId },
+            func: () => window.__diehaoBridge?.setRedaction?.(true),
+          });
+          await delay(40);
+          try {
+            screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
+              format: "jpeg",
+              quality: 55,
+            });
+          } finally {
+            await chrome.scripting.executeScript({
+              target: { tabId },
+              func: () => window.__diehaoBridge?.setRedaction?.(false),
+            }).catch(() => {});
+          }
+        }
+      } catch {
+        // The task metadata remains useful when the browser cannot capture this page.
+      }
+    }
+    return {
+      title: String(tab.title || ""),
+      url: pageUrl,
+      capturedAt: Date.now(),
+      screenshotDataUrl: typeof screenshotDataUrl === "string" && screenshotDataUrl.startsWith("data:image/")
+        ? screenshotDataUrl
+        : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function collectTabSnapshot(tabId, opts = {}) {
   const tab = await resolveTargetTab(tabId);
   if (!tab || !tab.id) {
@@ -1175,7 +1231,26 @@ async function handleServerMessage(msg) {
         pendingUserPrompt: null,
       };
       await cleanupAutomationSession();
-      broadcastToUi({ type: "task_event", event: msg, activeTask, activeEngine });
+      if (typeof activeTask.tabId === "number") {
+        activeTask = {
+          ...activeTask,
+          pagePreview: await captureTaskPreview(
+            activeTask.tabId,
+            Boolean(activeTask.includeScreenshot)
+          ),
+        };
+      }
+      const taskForUi = activeTask;
+      if (taskForUi.pagePreview?.screenshotDataUrl) {
+        activeTask = {
+          ...activeTask,
+          pagePreview: {
+            ...taskForUi.pagePreview,
+            screenshotDataUrl: "",
+          },
+        };
+      }
+      broadcastToUi({ type: "task_event", event: msg, activeTask: taskForUi, activeEngine });
       maybeTriggerPendingReload();
     }
     return;
@@ -1309,6 +1384,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         mode: message.mode,
         providerId: message.providerId,
         accountUuid: message.accountUuid,
+        tabId: typeof tab?.id === "number" ? tab.id : null,
+        includeScreenshot: Boolean(message.includeScreenshot),
         prompt: message.prompt,
         status: "running",
         streamText: "",
