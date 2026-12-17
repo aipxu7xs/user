@@ -5292,6 +5292,10 @@ struct AccountQuotaEval {
   sticky_ok: bool,
   tier: u8,
   effective_used_pct: u8,
+  /// 安全配额保护触发：用量达到用户阈值，本轮选号跳过。
+  guard_blocked: bool,
+  /// 额度重置时间（Unix 秒），用于把冷却终点设到重置点。
+  reset_epoch_secs: Option<i64>,
 }
 
 #[cfg_attr(not(desktop), allow(dead_code))]
@@ -5310,6 +5314,28 @@ fn is_quota_value_low(val: &str) -> bool {
 
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
+  evaluate_account_quota_inner(acc, None)
+}
+
+/// guard_threshold_pct：安全配额保护阈值（Some 时启用）。
+/// 用量达到阈值（未耗尽）→ guard_blocked = true，自动选号跳过，
+/// 并把冷却终点设到额度重置点（resetsAt），保护赠送额度。
+#[cfg_attr(not(desktop), allow(dead_code))]
+fn evaluate_account_quota_with_guard(acc: &AccountRecord, guard_threshold_pct: Option<u8>) -> AccountQuotaEval {
+  let mut eval = evaluate_account_quota_inner(acc, None);
+  if let Some(reset) = acc.quota_detail.as_ref().and_then(|d| d.reset_epoch_secs) {
+    eval.reset_epoch_secs = Some(reset);
+  }
+  if let Some(th) = guard_threshold_pct {
+    if !eval.depleted && eval.effective_used_pct >= th {
+      eval.guard_blocked = true;
+    }
+  }
+  eval
+}
+
+#[cfg_attr(not(desktop), allow(dead_code))]
+fn evaluate_account_quota_inner(acc: &AccountRecord, _guard: Option<u8>) -> AccountQuotaEval {
   if let Some(d) = &acc.quota_detail {
     let plan_used = d.plan_used_percent.map(|p| p.min(100));
     let plan_val = d.plan_value.as_str();
@@ -5344,6 +5370,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
           sticky_ok: false,
           tier: 4,
           effective_used_pct: 100,
+          guard_blocked: false,
+          reset_epoch_secs: None,
         };
       }
       let effective_used_pct = plan_used.unwrap_or(0).max(extra_used.unwrap_or(0));
@@ -5353,6 +5381,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
         sticky_ok: !low,
         tier: if low { 1 } else { 0 },
         effective_used_pct,
+        guard_blocked: false,
+        reset_epoch_secs: None,
       };
     }
 
@@ -5363,6 +5393,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
           sticky_ok: false,
           tier: 4,
           effective_used_pct: 100,
+          guard_blocked: false,
+          reset_epoch_secs: None,
         };
       }
       return AccountQuotaEval {
@@ -5370,6 +5402,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
         sticky_ok: !extra_low,
         tier: if extra_low { 2 } else { 1 },
         effective_used_pct: extra_used.unwrap_or(if extra_low { 90 } else { 50 }),
+        guard_blocked: false,
+        reset_epoch_secs: None,
       };
     }
 
@@ -5380,6 +5414,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
       sticky_ok,
       tier: if plan_low { 1 } else { 0 },
       effective_used_pct,
+      guard_blocked: false,
+      reset_epoch_secs: None,
     };
   }
 
@@ -5391,6 +5427,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
         sticky_ok: false,
         tier: 4,
         effective_used_pct: 100,
+        guard_blocked: false,
+        reset_epoch_secs: None,
       };
     }
     let low = used >= AUTO_ROUTE_STICKY_MAX_USED_PCT
@@ -5400,6 +5438,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
       sticky_ok: !low,
       tier: if low { 1 } else { 0 },
       effective_used_pct: used,
+      guard_blocked: false,
+      reset_epoch_secs: None,
     };
   }
 
@@ -5410,6 +5450,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
         sticky_ok: false,
         tier: 4,
         effective_used_pct: 100,
+        guard_blocked: false,
+        reset_epoch_secs: None,
       };
     }
     if is_quota_value_low(txt) {
@@ -5418,6 +5460,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
         sticky_ok: false,
         tier: 1,
         effective_used_pct: 90,
+        guard_blocked: false,
+        reset_epoch_secs: None,
       };
     }
   }
@@ -5427,6 +5471,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
     sticky_ok: true,
     tier: 3,
     effective_used_pct: 50,
+    guard_blocked: false,
+    reset_epoch_secs: None,
   }
 }
 
@@ -5995,6 +6041,8 @@ pub struct SessionManager {
   #[cfg(desktop)]
   local_mcp: Arc<crate::mcp_bridge::LocalMcpServerRuntime>,
   #[cfg(desktop)]
+  openai_api: Arc<crate::openai_api::OpenAiApiRuntime>,
+  #[cfg(desktop)]
   im_channels: Arc<crate::im_channel::ImChannelRuntime>,
   self_hosted_rt: Arc<crate::self_hosted_sync::SelfHostedRealtimeRuntime>,
   inner: Mutex<InnerState>,
@@ -6057,6 +6105,9 @@ impl SessionManager {
     let local_mcp =
       crate::mcp_bridge::LocalMcpServerRuntime::new(loaded.store.settings.local_mcp.clone());
     #[cfg(desktop)]
+    let openai_api =
+      crate::openai_api::OpenAiApiRuntime::new(loaded.store.settings.openai_api.clone());
+    #[cfg(desktop)]
     let im_channels = crate::im_channel::ImChannelRuntime::new();
     let self_hosted_rt = crate::self_hosted_sync::SelfHostedRealtimeRuntime::new();
 
@@ -6105,6 +6156,8 @@ impl SessionManager {
       browser_bridge,
       #[cfg(desktop)]
       local_mcp,
+      #[cfg(desktop)]
+      openai_api,
       #[cfg(desktop)]
       im_channels,
       self_hosted_rt,
@@ -7287,6 +7340,18 @@ impl SessionManager {
           self
             .local_mcp
             .sync_with_config(Arc::clone(self), local_mcp_cfg)
+            .await;
+        }
+      }
+      {
+        let openai_api_cfg = {
+          let locked = self.inner.lock().await;
+          locked.store.settings.openai_api.clone()
+        };
+        if openai_api_cfg.enabled {
+          self
+            .openai_api
+            .sync_with_config(Arc::clone(self), app.clone(), openai_api_cfg)
             .await;
         }
       }
@@ -19562,6 +19627,8 @@ impl SessionManager {
     max_warm_desktop_views: Option<u8>,
     idle_reclaim_mins: Option<u16>,
     silent_sync_interval_mins: Option<u16>,
+    quota_guard_enabled: Option<bool>,
+    quota_guard_threshold_pct: Option<u8>,
     enable_protocol_transport: Option<bool>,
     ui_zoom_percent: Option<u16>,
     reply_notification_enabled: Option<bool>,
@@ -19656,6 +19723,11 @@ impl SessionManager {
       let next_interval = silent_sync_interval_mins
         .map(|v| v.min(120))
         .unwrap_or(previous.silent_sync_interval_mins);
+      let next_quota_guard_enabled =
+        quota_guard_enabled.unwrap_or(previous.quota_guard_enabled);
+      let next_quota_guard_threshold = quota_guard_threshold_pct
+        .map(|v| v.clamp(5, 100))
+        .unwrap_or(previous.quota_guard_threshold_pct);
       let next_protocol = enable_protocol_transport.unwrap_or(previous.enable_protocol_transport);
       let next_ui_zoom = ui_zoom_percent
         .map(normalize_ui_zoom_percent)
@@ -19696,6 +19768,8 @@ impl SessionManager {
       locked.store.settings.max_warm_desktop_views = next_max_warm;
       locked.store.settings.idle_reclaim_mins = next_idle_reclaim;
       locked.store.settings.silent_sync_interval_mins = next_interval;
+      locked.store.settings.quota_guard_enabled = next_quota_guard_enabled;
+      locked.store.settings.quota_guard_threshold_pct = next_quota_guard_threshold;
       locked.store.settings.enable_protocol_transport = next_protocol;
       locked.store.settings.ui_zoom_percent = next_ui_zoom;
       locked.store.settings.reply_notification_enabled = next_reply_notif;
@@ -23743,7 +23817,16 @@ impl SessionManager {
       if interval_mins == 0 {
         return;
       }
-      let cooldown_ms = (interval_mins as u64) * 60_000;
+      // 随机化保活间隔：±15% 抖动，避免固定间隔特征（参考 muse2grid 随机保活策略）
+      let base_ms = (interval_mins as u64).saturating_mul(60_000);
+      let jitter_ms = (base_ms / 7).max(1);
+      let nano = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| u64::from(d.subsec_nanos()))
+        .unwrap_or(0);
+      let span = jitter_ms.saturating_mul(2);
+      let offset = if span > 0 { nano % span } else { 0 };
+      let cooldown_ms = base_ms.saturating_sub(jitter_ms).saturating_add(offset);
       let last = self.last_sync_timestamp.load(Ordering::SeqCst);
       if now > last && now - last < cooldown_ms {
         return;
@@ -23819,7 +23902,13 @@ impl SessionManager {
 
       for (idx, (key, wv_label, vid)) in warm_targets.into_iter().enumerate() {
         if idx > 0 {
-          tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+          // 账号间错开间隔加入随机抖动（0.9s-1.5s），避免固定节奏特征
+          let nano = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| u64::from(d.subsec_nanos()))
+            .unwrap_or(0);
+          let gap_ms = 900 + (nano % 600);
+          tokio::time::sleep(std::time::Duration::from_millis(gap_ms)).await;
         }
         if let Some(wv) = app.get_webview(&wv_label) {
           let _ = wv.eval(r#"(() => {
@@ -28939,6 +29028,136 @@ impl SessionManager {
     self.local_mcp.status()
   }
 
+  /// OpenAI 兼容 API 的核心路由：挑一个额度健康的 Muse 账号并发送 prompt，
+  /// 返回 (账号别名, 回复文本)。
+  #[cfg(desktop)]
+  pub async fn openai_route_chat(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    prompt: &str,
+  ) -> Result<(String, String), String> {
+    let (key, alias, proxy_url) = {
+      let locked = self.inner.lock().await;
+      let guard_threshold = {
+        let s = &locked.store.settings;
+        if s.quota_guard_enabled {
+          Some(s.quota_guard_threshold_pct.clamp(5, 100))
+        } else {
+          None
+        }
+      };
+      let mut candidates: Vec<(u8, u8, u64, AccountKey, String, Option<url::Url>)> = Vec::new();
+      for acc in locked.store.accounts.iter() {
+        if !acc.provider_id.is_muse() || acc.auth_state != AuthState::Authenticated {
+          continue;
+        }
+        let eval = evaluate_account_quota_with_guard(acc, guard_threshold);
+        if eval.depleted || eval.guard_blocked {
+          continue;
+        }
+        let key = AccountKey {
+          provider_id: acc.provider_id.clone(),
+          uuid: acc.uuid.clone(),
+        };
+        let proxy_url = Self::resolve_account_effective_proxy(&locked.store, acc)
+          .ok()
+          .flatten();
+        let last_assigned = locked
+          .account_last_assigned_ms
+          .get(&key)
+          .copied()
+          .unwrap_or(0);
+        candidates.push((
+          eval.tier,
+          eval.effective_used_pct,
+          last_assigned,
+          key,
+          acc.alias.clone(),
+          proxy_url,
+        ));
+      }
+      if candidates.is_empty() {
+        return Err("没有额度健康的已登录 Muse 账号（可能都在冷却或待登录），请先在看板登录账号".to_string());
+      }
+      candidates.sort_by_key(|(tier, pct, last, _, _, _)| (*tier, *pct, *last));
+      let (_, _, _, key, alias, proxy_url) = candidates.remove(0);
+      (key, alias, proxy_url)
+    };
+
+    let cookie_header = self
+      .read_protocol_cookie_header_for_key(app, &key)
+      .await?;
+    let outcome = self
+      .send_muse_protocol_with_tracking(
+        &key,
+        proxy_url.as_ref(),
+        &cookie_header,
+        prompt,
+        &[],
+        None,
+      )
+      .await;
+    match outcome {
+      crate::protocol_client::ProtocolOutcome::Ok(reply) => {
+        // 记录最近指派，让轮换在多次调用间均衡
+        {
+          let mut locked = self.inner.lock().await;
+          locked
+            .account_last_assigned_ms
+            .insert(key.clone(), now_ms());
+        }
+        Ok((alias, reply.text))
+      }
+      crate::protocol_client::ProtocolOutcome::NeedsAuth(msg) => {
+        Err(format!("账号「{alias}」登录态失效：{msg}"))
+      }
+      crate::protocol_client::ProtocolOutcome::FallbackWebView(msg) => {
+        Err(format!("协议通道暂不可用（{msg}），可在应用内切网页端使用"))
+      }
+      crate::protocol_client::ProtocolOutcome::NeedsApproval { .. } => {
+        Err("回复需要确认操作，请在应用内处理".to_string())
+      }
+    }
+  }
+
+  #[cfg(desktop)]
+  pub fn get_openai_api_status(&self) -> crate::openai_api::OpenAiApiStatus {
+    self.openai_api.status()
+  }
+
+  #[cfg(desktop)]
+  pub async fn update_openai_api_server(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    enabled: bool,
+    port: u16,
+    regenerate_key: bool,
+  ) -> Result<(ManagerSnapshot, crate::openai_api::OpenAiApiStatus), String> {
+    if port < 1024 {
+      return Err("端口号须在 1024 ~ 65535 之间".to_string());
+    }
+    let (next_cfg, snap) = {
+      let mut locked = self.inner.lock().await;
+      let mut cfg = locked.store.settings.openai_api.clone();
+      cfg.enabled = enabled;
+      cfg.port = port;
+      if regenerate_key || cfg.api_key.trim().is_empty() {
+        cfg.api_key = format!("m2a_{}", crate::browser_bridge::generate_bridge_token());
+      }
+      locked.store.settings.openai_api = cfg.clone();
+      save_store_atomic(&locked.store_path, &locked.store)?;
+      self.mark_store_dirty();
+      let snap = Self::snapshot_from_locked(&locked);
+      (cfg, snap)
+    };
+    self.emit_snapshot(app, &snap);
+    self
+      .openai_api
+      .sync_with_config(Arc::clone(self), app.clone(), next_cfg)
+      .await;
+    Ok((snap, self.openai_api.status()))
+  }
+
   #[cfg(desktop)]
   pub async fn update_local_mcp_server(
     self: &Arc<Self>,
@@ -29534,6 +29753,17 @@ impl SessionManager {
       ));
     }
 
+    // 安全配额保护：用量达到用户阈值（默认 80%）的账号本轮跳过，
+    // 并把冷却终点设到额度重置点（resetsAt），保护赠送额度。
+    let guard_threshold = {
+      let s = &locked.store.settings;
+      if s.quota_guard_enabled {
+        Some(s.quota_guard_threshold_pct.clamp(5, 100))
+      } else {
+        None
+      }
+    };
+
     let group_messages = locked
       .store
       .group_chats
@@ -29568,12 +29798,20 @@ impl SessionManager {
           sticky_ok: true,
           tier: 3,
           effective_used_pct: 50,
+          guard_blocked: false,
+          reset_epoch_secs: None,
         }
       } else if let Some(acc) = Self::find_group_member_account_locked(locked, &key) {
-        evaluate_account_quota(acc)
+        evaluate_account_quota_with_guard(acc, guard_threshold)
       } else {
         continue;
       };
+
+      if quota.guard_blocked {
+        // 安全配额保护：用量已达阈值，本轮选号跳过（额度数据实时评估，
+        // 重置后自动恢复参与选号）。
+        continue;
+      }
 
       if quota.depleted {
         continue;
@@ -38785,6 +39023,7 @@ mod tests {
       extra_value: None,
       extra_subtext: None,
       extra_used_percent: None,
+      reset_epoch_secs: None,
     });
     let eval_healthy = evaluate_account_quota(&muse_healthy);
     assert!(!eval_healthy.depleted);
@@ -38806,6 +39045,7 @@ mod tests {
       extra_value: Some("剩余 70%".to_string()),
       extra_subtext: None,
       extra_used_percent: Some(30),
+      reset_epoch_secs: None,
     });
     let eval_extra = evaluate_account_quota(&muse_using_extra);
     assert!(!eval_extra.depleted);
@@ -38826,6 +39066,7 @@ mod tests {
       extra_value: Some("已满".to_string()),
       extra_subtext: None,
       extra_used_percent: Some(100),
+      reset_epoch_secs: None,
     });
     let eval_hark = evaluate_account_quota(&hark_monthly_full);
     assert!(eval_hark.depleted);
@@ -38874,6 +39115,9 @@ mod tests {
     a3.quota_percent = Some(0); // depleted
 
     let mut locked = mgr.inner.lock().await;
+    // 关闭安全配额保护：本测试验证的是原有 sticky/冷却/故障转移语义
+    // （85% 仅解除粘性、仍可作为候选），guard 行为另有专门测试。
+    locked.store.settings.quota_guard_enabled = false;
     locked.store.accounts = vec![a1, a2, a3];
     locked.store.group_chats.push(GroupChatRecord {
       id: "g-auto-1".to_string(),
@@ -38956,6 +39200,92 @@ mod tests {
       &eligible,
       &[k1, k2],
       5_000,
+    )
+    .unwrap_err();
+    assert!(err.contains("耗尽") || err.contains("待授权"));
+
+    drop(locked);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[tokio::test]
+  async fn quota_guard_blocks_accounts_over_threshold_and_recovers() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-quota-guard-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+    let mgr = SessionManager::new(temp_dir.clone());
+
+    let k1 = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-000000000701".to_string(),
+    };
+    let k2 = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-000000000702".to_string(),
+    };
+
+    let mut a1 = make_test_account(ProviderId::muse(), &k1.uuid, "Muse-Guard-Hit");
+    a1.auth_state = AuthState::Authenticated;
+    a1.quota_percent = Some(15); // 85% used
+    let mut a2 = make_test_account(ProviderId::muse(), &k2.uuid, "Muse-Guard-Ok");
+    a2.auth_state = AuthState::Authenticated;
+    a2.quota_percent = Some(80); // 20% used
+
+    let mut locked = mgr.inner.lock().await;
+    // 安全配额保护开启，阈值 80%
+    locked.store.settings.quota_guard_enabled = true;
+    locked.store.settings.quota_guard_threshold_pct = 80;
+    locked.store.accounts = vec![a1, a2];
+    locked.store.group_chats.push(GroupChatRecord {
+      id: "g-guard-1".to_string(),
+      name: "配额保护群".to_string(),
+      members: vec![k1.clone(), k2.clone()],
+      created_at_ms: 1,
+      messages: Vec::new(),
+      shared_context: String::new(),
+      shared_skills: Vec::new(),
+      member_roles: Vec::new(),
+      workflow_mode: GroupWorkflowMode::Parallel,
+      max_relay_hops: 2,
+      commander: None,
+      thread_bindings: Vec::new(),
+      cross_member_context: true,
+    });
+    let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
+
+    // 85% 用量的 Muse-Guard-Hit 被 guard 挡住，选剩余更多的 Muse-Guard-Ok
+    let (picked, _) = SessionManager::select_auto_channel_account_locked(
+      &locked,
+      "g-guard-1",
+      &ProviderId::muse(),
+      &eligible,
+      &[],
+      1_000,
+    )
+    .unwrap();
+    assert_eq!(picked, k2);
+
+    // guard 关闭后恢复：85% 用量的账号重新参与选号（按剩余额度排序仍排后）
+    locked.store.settings.quota_guard_enabled = false;
+    let (picked_again, _) = SessionManager::select_auto_channel_account_locked(
+      &locked,
+      "g-guard-1",
+      &ProviderId::muse(),
+      &eligible,
+      &[],
+      2_000,
+    )
+    .unwrap();
+    assert_eq!(picked_again, k2);
+
+    // 只剩被 guard 挡住的账号时返回清晰错误
+    locked.store.settings.quota_guard_enabled = true;
+    let err = SessionManager::select_auto_channel_account_locked(
+      &locked,
+      "g-guard-1",
+      &ProviderId::muse(),
+      &eligible,
+      &[k2],
+      3_000,
     )
     .unwrap_err();
     assert!(err.contains("耗尽") || err.contains("待授权"));

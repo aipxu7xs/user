@@ -1696,6 +1696,7 @@ pub fn format_dot_quota(plan_type: Option<&str>) -> (Option<String>, Option<Quot
     extra_value: None,
     extra_subtext: None,
     extra_used_percent: None,
+    reset_epoch_secs: None,
   };
   (Some(summary), Some(detail))
 }
@@ -1982,6 +1983,7 @@ pub fn parse_dot_wham_usage(val: &Value, fallback_plan_type: Option<&str>) -> Op
         extra_value,
         extra_subtext,
         extra_used_percent,
+        reset_epoch_secs: None,
       }),
     });
   }
@@ -2018,6 +2020,7 @@ pub fn parse_dot_wham_usage(val: &Value, fallback_plan_type: Option<&str>) -> Op
         extra_value: credits_note.clone(),
         extra_subtext: None,
         extra_used_percent: credits_note.as_ref().map(|_| 0),
+        reset_epoch_secs: None,
       }),
     });
   }
@@ -2039,6 +2042,7 @@ pub fn parse_dot_wham_usage(val: &Value, fallback_plan_type: Option<&str>) -> Op
         extra_value: None,
         extra_subtext: None,
         extra_used_percent: None,
+        reset_epoch_secs: None,
       }),
     });
   }

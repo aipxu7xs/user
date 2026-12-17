@@ -787,6 +787,7 @@ fn build_cue_quota(
           extra_value: None,
           extra_subtext: None,
           extra_used_percent: None,
+          reset_epoch_secs: None,
         };
         return (Some(plan_value), rem_pct, Some(detail));
       }
@@ -917,6 +918,7 @@ fn build_cue_quota(
       extra_value,
       extra_subtext,
       extra_used_percent,
+      reset_epoch_secs: None,
     };
     return (Some(plan_value), Some(rem_pct), Some(detail));
   }
@@ -977,6 +979,7 @@ fn build_cue_quota(
     extra_value: None,
     extra_subtext: None,
     extra_used_percent: None,
+    reset_epoch_secs: None,
   };
   (Some(plan_value), rem_pct, Some(detail))
 }

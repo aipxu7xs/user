@@ -22,6 +22,10 @@ fn default_silent_sync_interval_mins() -> u16 {
   15
 }
 
+fn default_quota_guard_threshold_pct() -> u8 {
+  80
+}
+
 fn default_webdav_filename() -> String {
   "maam-sync.maam".to_string()
 }
@@ -510,6 +514,32 @@ pub fn default_local_mcp_port() -> u16 {
   19732
 }
 
+pub fn default_openai_api_port() -> u16 {
+  18610
+}
+
+/// OpenAI 兼容本地 API 配置：把 Muse 账号池暴露为 /v1/chat/completions。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenAiApiConfig {
+  #[serde(default)]
+  pub enabled: bool,
+  #[serde(default = "default_openai_api_port")]
+  pub port: u16,
+  #[serde(default)]
+  pub api_key: String,
+}
+
+impl Default for OpenAiApiConfig {
+  fn default() -> Self {
+    Self {
+      enabled: false,
+      port: default_openai_api_port(),
+      api_key: String::new(),
+    }
+  }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum McpTransportKind {
@@ -611,6 +641,12 @@ pub struct AppSettings {
   pub idle_reclaim_mins: u16,
   #[serde(default = "default_silent_sync_interval_mins")]
   pub silent_sync_interval_mins: u16,
+  /// 安全配额保护：周配额用量达到阈值后自动冷却，保护赠送额度。
+  #[serde(default = "default_true")]
+  pub quota_guard_enabled: bool,
+  /// 安全配额保护阈值（5-100，默认 80）。
+  #[serde(default = "default_quota_guard_threshold_pct")]
+  pub quota_guard_threshold_pct: u8,
   #[serde(default = "default_true")]
   pub enable_protocol_transport: bool,
   #[serde(default = "default_true")]
@@ -643,6 +679,8 @@ pub struct AppSettings {
   pub mcp_servers: Vec<McpServerConfig>,
   #[serde(default)]
   pub local_mcp: LocalMcpServerConfig,
+  #[serde(default)]
+  pub openai_api: OpenAiApiConfig,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub provider_order: Vec<String>,
 }
@@ -660,6 +698,8 @@ impl Default for AppSettings {
       max_warm_desktop_views: default_max_warm_desktop_views(),
       idle_reclaim_mins: default_idle_reclaim_mins(),
       silent_sync_interval_mins: default_silent_sync_interval_mins(),
+      quota_guard_enabled: true,
+      quota_guard_threshold_pct: default_quota_guard_threshold_pct(),
       enable_protocol_transport: true,
       reply_notification_enabled: true,
       reply_sound_enabled: true,
@@ -676,6 +716,7 @@ impl Default for AppSettings {
       im_channels: Vec::new(),
       mcp_servers: Vec::new(),
       local_mcp: LocalMcpServerConfig::default(),
+      openai_api: OpenAiApiConfig::default(),
       provider_order: Vec::new(),
     }
   }
@@ -707,6 +748,9 @@ pub struct QuotaDetail {
   pub extra_subtext: Option<String>,
   #[serde(default)]
   pub extra_used_percent: Option<u8>,
+  /// 额度重置时间（Unix 秒）。Muse usage.resetsAt 原始值，用于"冷却到重置点"。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub reset_epoch_secs: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

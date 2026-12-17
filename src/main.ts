@@ -71,6 +71,7 @@ import type {
   NotificationClickTarget,
   PromptTemplate,
   LocalMcpStatus,
+  OpenAiApiStatusView,
   McpServerConfig,
   McpToolTestResult,
   McpTransportKind,
@@ -317,6 +318,9 @@ type ModalMode =
       localMcpEnabledDraft: boolean;
       localMcpPortDraft: number;
       localMcpStatus?: LocalMcpStatus | null;
+      openaiApiEnabledDraft: boolean;
+      openaiApiPortDraft: number;
+      openaiApiStatus?: OpenAiApiStatusView | null;
       mcpNameDraft: string;
       mcpTransportDraft: McpTransportKind;
       mcpCommandDraft: string;
@@ -387,6 +391,8 @@ type ModalMode =
       maxWarmDesktopViews: number;
       idleReclaimMins: number;
       silentSyncIntervalMins: number;
+      quotaGuardEnabled: boolean;
+      quotaGuardThresholdPct: number;
       enableProtocolTransport: boolean;
       uiZoomPercent: number;
       downloadDirectory: string;
@@ -8475,6 +8481,17 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         </div>
         <div class="modal-hint">${tHtml("窗口切回与定时检查均受此间隔限制；设为 0 则仅手动刷新。")}</div>
       </div>
+      <div class="setting-field">
+        <div class="setting-field-head">
+          <label class="setting-label" for="modal-quota-guard-checkbox">${tHtml("安全配额保护")}</label>
+          <input id="modal-quota-guard-checkbox" class="setting-checkbox" type="checkbox" ${modal.quotaGuardEnabled ? "checked" : ""} ${saving ? "disabled" : ""} />
+        </div>
+        <div class="setting-field-head">
+          <label class="modal-desc" for="modal-quota-guard-threshold-input">${tHtml("周配额用量阈值（%）")}</label>
+        </div>
+        <input id="modal-quota-guard-threshold-input" class="modal-input" type="number" min="5" max="100" step="1" value="${escapeHtml(String(modal.quotaGuardThresholdPct))}" ${saving || !modal.quotaGuardEnabled ? "disabled" : ""} />
+        <div class="modal-hint">${tHtml("账号用量达到阈值后自动冷却，直到额度重置（自动选号将跳过该账号），保护赠送额度不被提前消耗；5-100 可调，默认 80。")}</div>
+      </div>
       ` : ""}
     `;
 
@@ -9409,6 +9426,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     `;
 
     const localMcpSt = bModal.localMcpStatus;
+    const openaiSt = bModal.openaiApiStatus;
     const mcpServers = state.settings.mcpServers ?? [];
     const mcpListHtml =
       mcpServers.length === 0
@@ -9474,6 +9492,40 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button id="mcp-local-copy-cfg-btn" class="mini-btn" type="button">${tHtml("复制 Claude / Codex 配置")}</button>
         </div>
         ${localMcpSt?.lastError ? `<div class="mcp-test-err">${escapeHtml(localMcpSt.lastError)}</div>` : ""}
+      </div>
+
+      <div class="mcp-section-box">
+        <div class="mcp-section-head">
+          <span class="mcp-section-title">${tHtml("OpenAI 兼容 API（把 Muse 账号池开放给 Cursor / Claude Code / Antigravity）")}</span>
+          <span class="cu-perm-pill ${openaiSt?.running ? "ok" : "warn"}">${openaiSt?.running ? tHtml("运行中") : tHtml("未启动")}</span>
+        </div>
+        <label class="modal-check-row">
+          <input id="openai-api-enabled" class="setting-checkbox" type="checkbox" ${bModal.openaiApiEnabledDraft ? "checked" : ""} ${saving ? "disabled" : ""} />
+          <span>${tHtml("开启本地 OpenAI 兼容服务（仅监听 127.0.0.1，自动挑选额度健康的 Muse 账号应答）")}</span>
+        </label>
+        <div class="cu-grid-row">
+          <div class="cu-field cu-field-sm">
+            <label class="modal-desc" for="openai-api-port">${tHtml("监听端口")}</label>
+            <input id="openai-api-port" class="modal-input" type="number" min="1024" max="65535" value="${bModal.openaiApiPortDraft}" ${saving ? "disabled" : ""} />
+          </div>
+          <div class="cu-field">
+            <label class="modal-desc">${tHtml("Base URL")}</label>
+            <input class="modal-input" readonly value="${escapeHtml(openaiSt?.endpoint || `http://127.0.0.1:${bModal.openaiApiPortDraft}/v1`)}" />
+          </div>
+        </div>
+        <div class="cu-grid-row">
+          <div class="cu-field">
+            <label class="modal-desc">${tHtml("API Key")}</label>
+            <input class="modal-input" readonly value="${escapeHtml(openaiSt?.apiKey || "")}" />
+          </div>
+        </div>
+        <div class="mcp-btn-row">
+          <button id="openai-api-save-btn" class="mini-btn primary" type="button" ${saving ? "disabled" : ""}>${tHtml("保存服务")}</button>
+          <button id="openai-api-regen-btn" class="mini-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("重置 Key")}</button>
+          <button id="openai-api-copy-btn" class="mini-btn" type="button">${tHtml("复制接入示例")}</button>
+        </div>
+        <div class="modal-hint">${tHtml("外部工具里填 Base URL + API Key，模型名随便填（如 muse-auto）；请求自动路由到额度最充裕的账号，触发安全配额保护的账号会被跳过。")}</div>
+        ${openaiSt?.lastError ? `<div class="mcp-test-err">${escapeHtml(openaiSt.lastError)}</div>` : ""}
       </div>
 
       <div class="mcp-section-box">
@@ -12914,6 +12966,9 @@ async function openBrainModal(initialTab: "model" | "computer" | "mcp" = "model"
     localMcpEnabledDraft: Boolean(lm?.enabled),
     localMcpPortDraft: lm?.port ?? 19732,
     localMcpStatus: null,
+    openaiApiEnabledDraft: Boolean(snapshot?.settings.openAiApi?.enabled),
+    openaiApiPortDraft: snapshot?.settings.openAiApi?.port ?? 18610,
+    openaiApiStatus: null,
     mcpNameDraft: "",
     mcpTransportDraft: "stdio",
     mcpCommandDraft: "",
@@ -12925,15 +12980,21 @@ async function openBrainModal(initialTab: "model" | "computer" | "mcp" = "model"
   await setModal(targetModal);
   if (!isMobilePlatform(snapshot?.platform)) {
     try {
-      const [perms, mcpSt] = await Promise.all([
+      const [perms, mcpSt, openaiSt] = await Promise.all([
         invoke<DesktopPermissionStatus>("check_desktop_control_permissions"),
         invoke<LocalMcpStatus>("get_local_mcp_status"),
+        invoke<OpenAiApiStatusView>("get_openai_api_status").catch(() => null),
       ]);
       if (modal === targetModal) {
         targetModal.cuPerms = perms;
         targetModal.localMcpStatus = mcpSt;
         targetModal.localMcpEnabledDraft = mcpSt.enabled;
         targetModal.localMcpPortDraft = mcpSt.port;
+        if (openaiSt) {
+          targetModal.openaiApiStatus = openaiSt;
+          targetModal.openaiApiEnabledDraft = openaiSt.enabled;
+          targetModal.openaiApiPortDraft = openaiSt.port;
+        }
         rerenderPreservingScroll();
       }
     } catch {}
@@ -17101,6 +17162,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       maxWarmDesktopViews: Math.max(2, Math.min(8, state.settings.maxWarmDesktopViews ?? 3)),
       idleReclaimMins: Math.max(0, Math.min(180, state.settings.idleReclaimMins ?? 10)),
       silentSyncIntervalMins: state.settings.silentSyncIntervalMins ?? 15,
+      quotaGuardEnabled: state.settings.quotaGuardEnabled ?? true,
+      quotaGuardThresholdPct: Math.max(5, Math.min(100, state.settings.quotaGuardThresholdPct ?? 80)),
       enableProtocolTransport: state.settings.enableProtocolTransport ?? true,
       uiZoomPercent: clampUiZoomPercent(state.settings.uiZoomPercent),
       downloadDirectory: state.settings.downloadDirectory ?? "",
@@ -21053,6 +21116,22 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
+  document.querySelector<HTMLInputElement>("#modal-quota-guard-checkbox")?.addEventListener("change", (ev) => {
+    if (modal.kind === "settings") {
+      modal.quotaGuardEnabled = (ev.currentTarget as HTMLInputElement).checked;
+      render();
+    }
+  });
+
+  document.querySelector<HTMLInputElement>("#modal-quota-guard-threshold-input")?.addEventListener("input", (ev) => {
+    if (modal.kind === "settings") {
+      const parsed = Number.parseInt((ev.currentTarget as HTMLInputElement).value, 10);
+      modal.quotaGuardThresholdPct = Number.isFinite(parsed)
+        ? Math.min(100, Math.max(5, parsed))
+        : 80;
+    }
+  });
+
   document.querySelector<HTMLTextAreaElement>("#modal-cookie-import-input")?.addEventListener("input", (ev) => {
     if (modal.kind === "add" || modal.kind === "rename") {
       modal.cookieDraft = (ev.currentTarget as HTMLTextAreaElement).value;
@@ -21904,6 +21983,66 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector("#mcp-local-regen-btn")?.addEventListener("click", () => {
     void saveLocalMcp(true);
   });
+
+  document.querySelector<HTMLInputElement>("#openai-api-enabled")?.addEventListener("change", (ev) => {
+    if (modal.kind !== "brain") return;
+    modal.openaiApiEnabledDraft = (ev.currentTarget as HTMLInputElement).checked;
+  });
+  document.querySelector<HTMLInputElement>("#openai-api-port")?.addEventListener("input", (ev) => {
+    if (modal.kind !== "brain") return;
+    const val = Number((ev.currentTarget as HTMLInputElement).value);
+    if (Number.isFinite(val)) modal.openaiApiPortDraft = Math.round(val);
+  });
+  const saveOpenAiApi = async (regenerateKey: boolean) => {
+    const cur = modal;
+    if (cur.kind !== "brain" || cur.saving) return;
+    cur.saving = true;
+    cur.error = undefined;
+    rerenderPreservingScroll();
+    try {
+      const st = await invoke<OpenAiApiStatusView>("update_openai_api_server", {
+        enabled: cur.openaiApiEnabledDraft,
+        port: Math.max(1024, Math.min(65535, cur.openaiApiPortDraft || 18610)),
+        regenerateKey,
+      });
+      if (modal === cur) {
+        cur.openaiApiStatus = st;
+        cur.openaiApiEnabledDraft = st.enabled;
+        cur.openaiApiPortDraft = st.port;
+        showInlineNotice(regenerateKey ? t("OpenAI API Key 已重置") : t("OpenAI 兼容 API 配置已保存"));
+      }
+    } catch (err) {
+      if (modal === cur) cur.error = String(err);
+    } finally {
+      cur.saving = false;
+      if (modal === cur) rerenderPreservingScroll();
+    }
+  };
+  document.querySelector("#openai-api-save-btn")?.addEventListener("click", () => {
+    void saveOpenAiApi(false);
+  });
+  document.querySelector("#openai-api-regen-btn")?.addEventListener("click", () => {
+    void saveOpenAiApi(true);
+  });
+  document.querySelector("#openai-api-copy-btn")?.addEventListener("click", () => {
+    if (modal.kind !== "brain") return;
+    const st = modal.openaiApiStatus;
+    const baseUrl = st?.endpoint || `http://127.0.0.1:${modal.openaiApiPortDraft || 18610}/v1`;
+    const key = st?.apiKey || "";
+    const snippet = [
+      `Base URL: ${baseUrl}`,
+      `API Key: ${key}`,
+      `模型名: muse-auto（随意填写）`,
+      "",
+      `curl ${baseUrl}/chat/completions \\`,
+      `  -H "Authorization: Bearer ${key}" \\`,
+      `  -H "Content-Type: application/json" \\`,
+      `  -d '{"model":"muse-auto","messages":[{"role":"user","content":"你好"}]}'`,
+    ].join("\n");
+    void navigator.clipboard.writeText(snippet).then(() => {
+      showInlineNotice(t("已复制接入示例"));
+    });
+  });
   document.querySelector("#mcp-local-copy-cfg-btn")?.addEventListener("click", (ev) => {
     if (modal.kind !== "brain") return;
     const st = modal.localMcpStatus;
@@ -22381,6 +22520,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           maxWarmDesktopViews: currentModal.maxWarmDesktopViews,
           idleReclaimMins: currentModal.idleReclaimMins,
           silentSyncIntervalMins: currentModal.silentSyncIntervalMins,
+          quotaGuardEnabled: currentModal.quotaGuardEnabled,
+          quotaGuardThresholdPct: currentModal.quotaGuardThresholdPct,
           enableProtocolTransport: currentModal.enableProtocolTransport,
           uiZoomPercent: currentModal.uiZoomPercent,
           replyNotificationEnabled: currentModal.replyNotificationEnabled,

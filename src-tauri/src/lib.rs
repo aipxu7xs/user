@@ -13,6 +13,7 @@ mod im_channel;
 mod mcp_bridge;
 mod mobile_bridge;
 mod note_agent;
+mod openai_api;
 mod platform;
 mod protocol_client;
 mod protocol_cue;
@@ -1441,6 +1442,8 @@ async fn update_app_settings(
   max_warm_desktop_views: Option<u8>,
   idle_reclaim_mins: Option<u16>,
   silent_sync_interval_mins: Option<u16>,
+  quota_guard_enabled: Option<bool>,
+  quota_guard_threshold_pct: Option<u8>,
   enable_protocol_transport: Option<bool>,
   ui_zoom_percent: Option<u16>,
   reply_notification_enabled: Option<bool>,
@@ -1467,6 +1470,8 @@ async fn update_app_settings(
       max_warm_desktop_views,
       idle_reclaim_mins,
       silent_sync_interval_mins,
+      quota_guard_enabled,
+      quota_guard_threshold_pct,
       enable_protocol_transport,
       ui_zoom_percent,
       reply_notification_enabled,
@@ -1763,6 +1768,72 @@ async fn get_local_mcp_status(
       endpoint: String::new(),
       last_error: None,
     })
+  }
+}
+
+#[tauri::command]
+async fn get_openai_api_status(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<serde_json::Value, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以查看 OpenAI API 状态".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    let status = mgr.get_openai_api_status();
+    Ok(serde_json::json!({
+      "enabled": status.enabled,
+      "running": status.running,
+      "port": status.port,
+      "apiKey": status.api_key,
+      "endpoint": status.endpoint,
+      "lastError": status.last_error,
+      "supported": true,
+    }))
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = mgr;
+    Ok(serde_json::json!({
+      "supported": false, "enabled": false, "running": false,
+      "port": storage::default_openai_api_port(),
+      "apiKey": "", "endpoint": "", "lastError": null,
+    }))
+  }
+}
+
+#[tauri::command]
+async fn update_openai_api_server(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  enabled: bool,
+  port: u16,
+  regenerate_key: Option<bool>,
+) -> Result<serde_json::Value, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以配置 OpenAI 兼容 API".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    let (_snap, status) = mgr
+      .update_openai_api_server(&app, enabled, port, regenerate_key.unwrap_or(false))
+      .await?;
+    Ok(serde_json::json!({
+      "enabled": status.enabled,
+      "running": status.running,
+      "port": status.port,
+      "apiKey": status.api_key,
+      "endpoint": status.endpoint,
+      "lastError": status.last_error,
+      "supported": true,
+    }))
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (app, mgr, enabled, port, regenerate_key);
+    Err("OpenAI 兼容 API 仅支持桌面端".to_string())
   }
 }
 
@@ -3457,6 +3528,8 @@ pub fn run() {
       resolve_desktop_approval,
       get_local_mcp_status,
       update_local_mcp_server,
+      get_openai_api_status,
+      update_openai_api_server,
       upsert_mcp_server,
       delete_mcp_server,
       test_mcp_server,

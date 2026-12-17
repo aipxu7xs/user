@@ -272,6 +272,8 @@ export interface AppSettings {
   maxWarmDesktopViews?: number;
   idleReclaimMins?: number;
   silentSyncIntervalMins: number;
+  quotaGuardEnabled?: boolean;
+  quotaGuardThresholdPct?: number;
   enableProtocolTransport?: boolean;
   uiZoomPercent?: number;
   downloadDirectory?: string;
@@ -292,7 +294,24 @@ export interface AppSettings {
   imChannels?: ImChannelConfig[];
   mcpServers?: McpServerConfig[];
   localMcp?: LocalMcpServerConfig;
+  openAiApi?: OpenAiApiConfig;
   providerOrder?: string[];
+}
+
+export interface OpenAiApiConfig {
+  enabled: boolean;
+  port: number;
+  apiKey: string;
+}
+
+export interface OpenAiApiStatusView {
+  supported: boolean;
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  apiKey: string;
+  endpoint: string;
+  lastError?: string | null;
 }
 
 export interface AiReplyNotificationPayload {

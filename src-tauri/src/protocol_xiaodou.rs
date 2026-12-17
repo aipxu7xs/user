@@ -297,6 +297,7 @@ pub fn parse_quota_summary(
     extra_value,
     extra_subtext: None,
     extra_used_percent: extra_pct,
+    reset_epoch_secs: None,
   });
 
   (quota_text, computed_pct, detail)

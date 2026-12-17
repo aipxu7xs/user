@@ -168,7 +168,8 @@ pub async fn auth_check(
   ProtocolOutcome::FallbackWebView("Muse 鉴权响应解析失败".to_string())
 }
 
-fn format_muse_reset_epoch(raw_ts: f64) -> Option<String> {
+/// 把 usage.resetsAt 原始时间戳（秒或毫秒）归一化为 Unix 秒。
+fn normalize_reset_epoch_secs(raw_ts: f64) -> Option<i64> {
   if raw_ts <= 1_000_000_000.0 {
     return None;
   }
@@ -177,6 +178,14 @@ fn format_muse_reset_epoch(raw_ts: f64) -> Option<String> {
   } else {
     raw_ts.round() as i64
   };
+  if secs <= 1_000_000_000 {
+    return None;
+  }
+  Some(secs)
+}
+
+fn format_muse_reset_epoch(raw_ts: f64) -> Option<String> {
+  let secs = normalize_reset_epoch_secs(raw_ts)?;
   let now_secs = SystemTime::now()
     .duration_since(UNIX_EPOCH)
     .map(|d| d.as_secs() as i64)
@@ -288,12 +297,14 @@ fn map_muse_subscription_value(node: &Value) -> Option<(Option<String>, Option<u
     .map(str::trim)
     .filter(|t| !t.is_empty())
     .map(ToString::to_string);
-  if plan_subtext.is_none() {
-    if let Some(ts) = u
-      .get("resetsAt")
-      .or_else(|| u.get("resets_at"))
-      .and_then(|v| v.as_f64())
-    {
+  let mut reset_epoch_secs: Option<i64> = None;
+  if let Some(ts) = u
+    .get("resetsAt")
+    .or_else(|| u.get("resets_at"))
+    .and_then(|v| v.as_f64())
+  {
+    reset_epoch_secs = normalize_reset_epoch_secs(ts);
+    if plan_subtext.is_none() {
       plan_subtext = format_muse_reset_epoch(ts);
     }
   }
@@ -344,6 +355,7 @@ fn map_muse_subscription_value(node: &Value) -> Option<(Option<String>, Option<u
     extra_value,
     extra_subtext,
     extra_used_percent,
+    reset_epoch_secs,
   };
   Some((Some(plan_value), rem_pct, detail))
 }
