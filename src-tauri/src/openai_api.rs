@@ -358,15 +358,20 @@ async fn handle_openai_http(
     return;
   }
 
-  // Bearer 鉴权
-  let auth_ok = headers
-    .get("authorization")
-    .and_then(|v| v.strip_prefix("Bearer "))
-    .map(|tok| constant_time_eq(tok.trim(), expected_key))
-    .unwrap_or(false);
-  if !auth_ok {
-    let _ = write_json_response(&mut stream, "401 Unauthorized", &json_error("invalid_api_key", "Invalid or missing API key（请填入设置里显示的 API Key）")).await;
-    return;
+  // Bearer 鉴权：/v1/models 免鉴权（本机服务、仅列模型名、无敏感信息，
+  // 对齐「本机 Ollama 可留空」体验，方便直连成员界面拉取模型）；
+  // /v1/chat/completions 仍需鉴权。
+  let is_models_endpoint = matches!((method, path), ("GET", "/v1/models") | ("GET", "/models"));
+  if !is_models_endpoint {
+    let auth_ok = headers
+      .get("authorization")
+      .and_then(|v| v.strip_prefix("Bearer "))
+      .map(|tok| constant_time_eq(tok.trim(), expected_key))
+      .unwrap_or(false);
+    if !auth_ok {
+      let _ = write_json_response(&mut stream, "401 Unauthorized", &json_error("invalid_api_key", "Invalid or missing API key（请在内置大脑 → MCP 扩展 → OpenAI 兼容 API 里复制 Key）")).await;
+      return;
+    }
   }
 
   match (method, path) {

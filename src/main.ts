@@ -1748,6 +1748,17 @@ const EXTERNAL_AGENT_PRESETS: Array<{
   supportsVision: boolean;
 }> = [
   {
+    presetId: "maam-muse-pool",
+    label: "本机 Muse 池",
+    kind: "openai_api",
+    name: "Muse-账号池",
+    baseUrl: "http://127.0.0.1:18610/v1",
+    model: "muse-auto",
+    command: "",
+    args: "",
+    supportsVision: true,
+  },
+  {
     presetId: "openai",
     label: "OpenAI",
     kind: "openai_api",
@@ -9786,7 +9797,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       eModal.formKind === "openai_api"
         ? `
           <input id="ext-agent-url-input" class="modal-input" maxlength="260" placeholder="${tHtml("Base URL（例如 https://api.deepseek.com/v1 或 http://127.0.0.1:11434/v1）")}" value="${escapeHtml(eModal.baseUrlDraft)}" ${saving ? "disabled" : ""} />
-          <input id="ext-agent-key-input" class="modal-input" maxlength="512" type="password" placeholder="${tHtml("API Key（本机 Ollama 可留空）")}" value="${escapeHtml(eModal.apiKeyDraft)}" ${saving ? "disabled" : ""} />
+          <input id="ext-agent-key-input" class="modal-input" maxlength="512" type="password" placeholder="${tHtml("API Key（Ollama / 本机 Muse 池可留空；其他服务必填）")}" value="${escapeHtml(eModal.apiKeyDraft)}" ${saving ? "disabled" : ""} />
           <div class="ext-model-row">
             <input id="ext-agent-model-input" class="modal-input" maxlength="120" placeholder="${tHtml("模型名称（例如 gpt-4o / deepseek-chat / qwen2.5:14b）")}" value="${escapeHtml(eModal.modelDraft)}" ${saving ? "disabled" : ""} />
             <button id="ext-agent-fetch-models-btn" class="mini-btn" type="button" ${saving || fetchingModels ? "disabled" : ""}>${fetchingModels ? t("拉取中...") : t("拉取模型")}</button>
