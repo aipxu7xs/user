@@ -4,6 +4,7 @@ mod browser_cookies;
 mod desktop_tools;
 mod doc_extract;
 mod dsh_plugins;
+mod extensions;
 mod plugin_market;
 mod dsh_web;
 mod group_orchestrator;

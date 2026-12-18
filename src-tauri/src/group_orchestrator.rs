@@ -412,6 +412,11 @@ fn extract_dispatch_fenced_block(reply: &str) -> Option<(&str, &str)> {
   None
 }
 
+/// 判断指挥官回复里是否包含完整的派活指令块（移植自上游 v0.9.2）。
+pub fn has_complete_dispatch(reply: &str) -> bool {
+  extract_dispatch_fenced_block(reply).is_some()
+}
+
 pub fn parse_commander_plan(
   reply: &str,
   workers: &[CommanderWorker],

@@ -6248,6 +6248,7 @@ impl SessionManager {
       attachments,
       progress_tx,
       Some(&muse_auto),
+      None,
     )
     .await;
     let mut locked = self.inner.lock().await;
@@ -15706,6 +15707,7 @@ impl SessionManager {
               &attachments,
               bound_thread_url.as_deref(),
               Some(prog_tx.clone()),
+              None,
             )
             .await
           } else if key.provider_id.is_muse() {
@@ -15732,6 +15734,7 @@ impl SessionManager {
               xd_prompt,
               clear_ctx,
               Some(prog_tx.clone()),
+              None,
             )
             .await
           } else if key.provider_id.is_gemini() {
@@ -15756,6 +15759,8 @@ impl SessionManager {
               dot_prompt,
               bound_thread_url.as_deref(),
               Some(prog_tx.clone()),
+              None,
+              false,
             )
             .await
             {
@@ -33176,6 +33181,7 @@ impl SessionManager {
           proxy_url.as_ref(),
           &cookie_header,
           &meta,
+          false,
         )
         .await
         {
@@ -33429,6 +33435,7 @@ impl SessionManager {
           proxy_url.as_ref(),
           &cookie_header,
           &meta,
+          false,
         )
         .await
         {
@@ -34171,6 +34178,7 @@ impl SessionManager {
         &user_uploads,
         bound_thread_url.as_deref(),
         Some(prog_tx.clone()),
+        None,
       )
       .await
     } else if member_key.provider_id.is_cue() {
@@ -34222,6 +34230,7 @@ impl SessionManager {
         &prompt,
         false,
         Some(prog_tx.clone()),
+        None,
       )
       .await
     } else if member_key.provider_id.is_dot() {
@@ -34238,6 +34247,8 @@ impl SessionManager {
         &prompt,
         bound_thread_url.as_deref(),
         Some(prog_tx.clone()),
+        None,
+        false,
       )
       .await
       {
@@ -34560,6 +34571,7 @@ impl SessionManager {
           &[],
           None,
           None,
+          None,
         )
         .await;
         eprintln!("[smoke] hark send_and_poll_reply => {:?}", reply);
@@ -34617,6 +34629,7 @@ impl SessionManager {
           &cookie_all,
           "请只回复两个字母：OK",
           false,
+          None,
           None,
         )
         .await;
@@ -36985,6 +36998,7 @@ impl SessionManager {
             attachments,
             None,
             progress_tx.clone(),
+            None,
           )
           .await
         } else if key.provider_id.is_muse() {
@@ -37005,6 +37019,7 @@ impl SessionManager {
             prompt,
             true,
             progress_tx.clone(),
+            None,
           )
           .await
         } else if key.provider_id.is_dot() {

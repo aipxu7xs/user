@@ -4628,6 +4628,41 @@ pub fn new_reqwest_client_builder() -> reqwest::ClientBuilder {
   }
 }
 
+/// 带 ALPN 控制的客户端构造器（移植自上游 v0.9.2）。
+///
+/// 桌面端使用系统 native-tls，无法直接指定 ALPN 协议列表，
+/// 这里通过 `http1_only` 开关控制是否强制 HTTP/1.1；
+/// Android 端复用现有 rustls 配置并按需收敛 ALPN 为 http/1.1。
+pub fn new_reqwest_client_builder_with_alpn(alpn_http1_only: bool) -> reqwest::ClientBuilder {
+  #[cfg(target_os = "android")]
+  {
+    let mut root_store = rustls::RootCertStore::empty();
+    root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+      rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("valid default TLS versions")
+    .with_root_certificates(root_store)
+    .with_no_client_auth();
+    tls.alpn_protocols = if alpn_http1_only {
+      vec![b"http/1.1".to_vec()]
+    } else {
+      vec![b"h2".to_vec(), b"http/1.1".to_vec()]
+    };
+    return reqwest::Client::builder().tls_backend_preconfigured(tls);
+  }
+  #[cfg(not(target_os = "android"))]
+  {
+    let builder = reqwest::Client::builder();
+    if alpn_http1_only {
+      builder.http1_only()
+    } else {
+      builder
+    }
+  }
+}
+
 fn classify_proxy_probe_status(code: u16) -> Result<(), String> {
   match code {
     407 => Err("代理鉴权失败 (HTTP 407)".to_string()),
