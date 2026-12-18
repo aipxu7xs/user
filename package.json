@@ -1,7 +1,7 @@
 {
   "name": "multi-agent-account-manager",
   "private": true,
-  "version": "0.9.43",
+  "version": "0.9.44",
   "type": "module",
   "scripts": {
     "dev": "vite",
