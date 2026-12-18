@@ -7902,15 +7902,10 @@ impl SessionManager {
 
   #[cfg(desktop)]
   fn set_right_webview_input_frozen(webview: &tauri::Webview, frozen: bool) {
-    #[cfg(windows)]
-    {
-      let _ = webview.with_webview(move |pwv| unsafe {
-        let mut hwnd = windows::Win32::Foundation::HWND::default();
-        if pwv.controller().ParentWindow(&mut hwnd).is_ok() && !hwnd.0.is_null() {
-          let _ = windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow(hwnd, !frozen);
-        }
-      });
-    }
+    // 注意：不要在这里对 ParentWindow 调用 EnableWindow(false)。
+    // Windows 上所有 child webview（manager 与各账号页）共用同一个父 HWND，
+    // 禁用它会连 manager webview 一起禁用，导致弹窗打开后 Esc/点击全部失效（整个应用假死）。
+    // 仅用下面的 JS inert + 全屏透明遮罩即可冻结账号页输入，且不影响 manager。
 
     if frozen {
       let _ = webview.eval(
