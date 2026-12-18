@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-account-webview-url"
+description = "Enables the account_webview_url command without any pre-configured scope."
+commands.allow = ["account_webview_url"]
+
+[[permission]]
+identifier = "deny-account-webview-url"
+description = "Denies the account_webview_url command without any pre-configured scope."
+commands.deny = ["account_webview_url"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-navigate-account-webview"
+description = "Enables the navigate_account_webview command without any pre-configured scope."
+commands.allow = ["navigate_account_webview"]
+
+[[permission]]
+identifier = "deny-navigate-account-webview"
+description = "Denies the navigate_account_webview command without any pre-configured scope."
+commands.deny = ["navigate_account_webview"]

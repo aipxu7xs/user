@@ -11396,9 +11396,11 @@ body.wx-col-resizing * {
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--danger, #dc2626);
+  /* 防误触：默认低调灰色，仅 hover / 待确认时转红 */
+  color: var(--text-3, #9ca3af);
   cursor: pointer;
   flex-shrink: 0;
+  transition: background 0.15s, color 0.15s, transform 0.15s;
 }
 
 .wx-chat-del-btn svg,
@@ -11415,6 +11417,25 @@ body.wx-col-resizing * {
 .wx-chat-del-btn:hover,
 .wx-mob-del-btn:hover {
   background: rgba(220, 38, 38, 0.12);
+  color: var(--danger, #dc2626);
+}
+
+/* 防误触两段式：第一次点击后进入待确认态，红色高亮 + 轻微脉冲 */
+.wx-chat-del-btn.arm-delete {
+  display: inline-flex;
+  background: var(--danger, #dc2626);
+  color: #fff;
+  animation: wx-arm-delete-pulse 0.9s ease-in-out infinite;
+}
+
+.wx-chat-del-btn.arm-delete svg {
+  width: 15px;
+  height: 15px;
+}
+
+@keyframes wx-arm-delete-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
+  50% { box-shadow: 0 0 0 4px rgba(220, 38, 38, 0); }
 }
 
 .wx-mob-del-btn {

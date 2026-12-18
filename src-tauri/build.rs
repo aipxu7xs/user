@@ -173,6 +173,10 @@ const APP_COMMANDS: &[&str] = &[
   "delete_mcp_server",
   "test_mcp_server",
   "pick_local_attachment_files",
+  "navigate_account_webview",
+  "account_webview_url",
+  "get_openai_api_status",
+  "update_openai_api_server",
 ];
 
 fn main() {

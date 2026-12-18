@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-openai-api-status"
+description = "Enables the get_openai_api_status command without any pre-configured scope."
+commands.allow = ["get_openai_api_status"]
+
+[[permission]]
+identifier = "deny-get-openai-api-status"
+description = "Denies the get_openai_api_status command without any pre-configured scope."
+commands.deny = ["get_openai_api_status"]

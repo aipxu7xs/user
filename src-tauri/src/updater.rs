@@ -7,11 +7,11 @@ use tauri::Emitter;
 use url::Url;
 
 const LATEST_MANIFEST_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases/latest/download/latest.json";
+  "https://github.com/aipxu7xs/user/releases/latest/download/latest.json";
 const GITHUB_LATEST_API_URL: &str =
-  "https://api.github.com/repos/ldjx7/multi-agent-account-manager/releases/latest";
+  "https://api.github.com/repos/aipxu7xs/user/releases/latest";
 const RELEASES_PAGE_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases";
+  "https://github.com/aipxu7xs/user/releases";
 
 static UPDATE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
@@ -123,7 +123,16 @@ struct GithubAsset {
 }
 
 fn clean_version(raw: &str) -> &str {
-  raw.trim().trim_start_matches(['v', 'V'])
+  let trimmed = raw.trim();
+  // 兼容本仓库的 tag 前缀（如 user-v0.9.40 / user-0.9.40）：
+  // 先吃掉 "user-" 前缀（长度 5），再吃版本号前的 v/V。
+  let lower = trimmed.to_ascii_lowercase();
+  let rest = if lower.starts_with("user-") {
+    &trimmed["user-".len()..]
+  } else {
+    trimmed
+  };
+  rest.trim_start_matches(['v', 'V'])
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -1123,4 +1132,24 @@ pub async fn fetch_community_qr(force: bool) -> Result<CommunityQrInfo, String> 
   let mut guard = cache_lock.lock().await;
   *guard = Some((std::time::Instant::now(), info.clone()));
   Ok(info)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn clean_version_handles_user_repo_tag_prefix() {
+    assert_eq!(clean_version("user-v0.9.40"), "0.9.40");
+    assert_eq!(clean_version("user-0.9.40"), "0.9.40");
+    assert_eq!(clean_version("v0.9.40"), "0.9.40");
+    assert_eq!(clean_version("0.9.40"), "0.9.40");
+  }
+
+  #[test]
+  fn version_compare_works_with_user_tag() {
+    assert!(is_newer_version("0.9.39", "user-v0.9.40"));
+    assert!(!is_newer_version("0.9.40", "user-v0.9.40"));
+    assert!(is_newer_version("user-v0.9.39", "user-v0.9.40"));
+  }
 }

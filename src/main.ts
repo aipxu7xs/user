@@ -7510,7 +7510,9 @@ async function setModal(
   } else if (next.kind === "settings") {
     document.querySelector<HTMLInputElement>("#modal-shortcut-input")?.focus();
   } else if (next.kind === "remove" || next.kind === "delete-group") {
-    document.querySelector<HTMLButtonElement>("#modal-confirm-btn")?.focus();
+    // 防误触：危险确认弹窗的焦点落在「取消」而非「确认」，
+    // 避免误点删除图标后直接敲回车/空格就真正删除。
+    document.querySelector<HTMLButtonElement>("#modal-cancel-btn")?.focus();
   }
 }
 
@@ -20158,6 +20160,23 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelectorAll<HTMLElement>("[data-remove-uuid]").forEach((btn) => {
     btn.addEventListener("click", async (ev) => {
       ev.stopPropagation();
+      // 防误触两段式：第一次点击只让按钮进入「待确认」态（变红 + 文案提示），
+      // 3 秒内第二次点击才弹出移除确认框。单击误碰不会触发任何删除。
+      if (btn.dataset.armDelete !== "1") {
+        document.querySelectorAll<HTMLElement>("[data-remove-uuid].arm-delete").forEach((b) => {
+          delete b.dataset.armDelete;
+          b.classList.remove("arm-delete");
+        });
+        btn.dataset.armDelete = "1";
+        btn.classList.add("arm-delete");
+        btn.title = t("再次点击确认移除");
+        window.setTimeout(() => {
+          delete btn.dataset.armDelete;
+          btn.classList.remove("arm-delete");
+          btn.title = t("移除该账号");
+        }, 3000);
+        return;
+      }
       const uuid = btn.dataset.removeUuid;
       const targetPid = resolveElementProviderId(btn, provider.id);
       const acc = state.accounts.find((a) => a.providerId === targetPid && a.uuid === uuid);
