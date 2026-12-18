@@ -998,6 +998,7 @@ mod tests {
           data_base64: "AA==".to_string(),
           size: 1,
           local_path: None,
+          extracted_text: None,
         }],
         created_at_ms: 234567,
       },

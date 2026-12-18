@@ -20,6 +20,9 @@ pub struct DirectUploadAttachment {
   pub size: usize,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub local_path: Option<String>,
+  /// 预先提取好的文档文本（可选，避免重复解析二进制附件）
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub extracted_text: Option<String>,
 }
 
 #[derive(Debug)]

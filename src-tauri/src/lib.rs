@@ -2,6 +2,7 @@
 mod browser_bridge;
 mod browser_cookies;
 mod desktop_tools;
+mod doc_extract;
 mod dsh_plugins;
 mod plugin_market;
 mod dsh_web;
@@ -18,6 +19,7 @@ mod platform;
 mod protocol_client;
 mod protocol_cue;
 mod protocol_dot;
+mod protocol_gemini;
 mod protocol_hark;
 mod protocol_muse;
 mod protocol_xiaodou;

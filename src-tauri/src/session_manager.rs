@@ -15601,6 +15601,8 @@ impl SessionManager {
           }
         } else if key.provider_id.is_dot() {
           "请点击「打开系统浏览器登录」完成 OpenAI 授权".to_string()
+        } else if key.provider_id.is_gemini() {
+          "缺少 Gemini 登录 Cookie，请点击「打开系统浏览器登录」授权".to_string()
         } else if key.provider_id.is_xiaodou() {
           "缺少小豆（豆包）登录 Cookie，请切回网页登录或导入 Cookie".to_string()
         } else {
@@ -15729,6 +15731,19 @@ impl SessionManager {
               &cookie_header,
               xd_prompt,
               clear_ctx,
+              Some(prog_tx.clone()),
+            )
+            .await
+          } else if key.provider_id.is_gemini() {
+            let gemini_prompt = context_prompt.as_deref().unwrap_or(&content);
+            crate::protocol_gemini::send_and_stream_reply(
+              &dot_profile_dir,
+              &key.uuid,
+              proxy_url.as_ref(),
+              &cookie_header,
+              gemini_prompt,
+              &attachments,
+              None,
               Some(prog_tx.clone()),
             )
             .await
@@ -18482,6 +18497,7 @@ impl SessionManager {
               data_base64: b64,
               size,
               local_path: None,
+              extracted_text: None,
             });
           }
         }
@@ -32793,6 +32809,7 @@ impl SessionManager {
           size: bytes.len(),
           data_base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
           local_path: Some(path.to_string_lossy().to_string()),
+          extracted_text: None,
         },
         path,
       ));

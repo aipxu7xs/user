@@ -331,6 +331,15 @@ fn build_openai_user_content(
     }));
   }
   for att in attachments {
+    // 文档内容提取：PDF/DOCX/XLSX/CSV/MD 等直接抽取文本喂给模型，
+    // 避免把整个二进制文件 base64 塞进上下文浪费 token。
+    if let Some(doc_text) = crate::doc_extract::extract_attachment_text(att) {
+      parts.push(serde_json::json!({
+        "type": "text",
+        "text": format!("[附件文档内容: {}]\n{}", att.name, doc_text)
+      }));
+      continue;
+    }
     let b64 = att.data_base64.trim();
     if b64.is_empty() {
       if let Some(lp) = att
